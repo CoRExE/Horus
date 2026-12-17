@@ -8,7 +8,7 @@ import { historyMediaKey, historyResumeAt, resumeHistoryOnRemote } from './servi
 import { HorusHistory } from './components/HorusHistory';
 
 // Imports de notre librairie locale @horus/core
-import { AnimeSamaProvider, VidzyProvider, SearchResult, Episode, Stream, ProviderId, HorusProvider, formatRemoteMediaTitle, groupLibraryMedia, watchedMediaKey, groupStreamsByLanguage, inferStreamFormat, isVidzyEpisodeForMedia, normalizeStreamLanguage, selectPlaybackDuration, sortStreamLanguages, sortStreamsForRemotePlayback } from '@horus/core';
+import { AnimeSamaProvider, VidzyProvider, SearchResult, CatalogState, catalogTmdbId, fetchCatalogDetails, Episode, Stream, ProviderId, HorusProvider, formatRemoteMediaTitle, groupLibraryMedia, watchedMediaKey, groupStreamsByLanguage, inferStreamFormat, isVidzyEpisodeForMedia, normalizeStreamLanguage, selectPlaybackDuration, sortStreamLanguages, sortStreamsForRemotePlayback } from '@horus/core';
 
 import VideoPlayer from './components/VideoPlayer';
 import { HorusBootSequence } from './components/HorusBootSequence';
@@ -193,6 +193,10 @@ export default function App() {
 
   // Modal State pour voir les épisodes d'un média cliqué
   const [selectedMedia, setSelectedMedia] = useState<SearchResult | null>(null);
+  const [catalog, setCatalog] = useState<CatalogState>({ status: 'none' });
+  // Vidzy, the only film/series source, can vanish: its failures then mean
+  // "no playback" while the TMDB page stays available.
+  const [playbackUnavailable, setPlaybackUnavailable] = useState(false);
   const [episodes, setEpisodes] = useState<Episode[]>([]);
   const [isLoadingEpisodes, setIsLoadingEpisodes] = useState(false);
   const [selectedSeason, setSelectedSeason] = useState<string>('');
@@ -553,17 +557,48 @@ export default function App() {
     setIsLoadingEpisodes(true);
     setEpisodes([]);
     setSelectedSeason('');
+    setPlaybackUnavailable(false);
+    const catalogue = media.providerId === 'vidzy';
+    if (!catalogTmdbId(media)) {
+      setCatalog({ status: 'none' });
+    } else if (!apiUrl) {
+      setCatalog({ status: 'error', message: "l'adresse de l'API Horus n'est pas configurée." });
+    } else {
+      setCatalog({ status: 'loading' });
+      fetchCatalogDetails(apiUrl, media).then(details => {
+        if (requestId === mediaRequestIdRef.current) {
+          setCatalog(details ? { status: 'ready', details } : { status: 'missing' });
+        }
+      }, error => {
+        if (requestId === mediaRequestIdRef.current) {
+          setCatalog({ status: 'error', message: error instanceof Error ? error.message : String(error) });
+        }
+      });
+    }
     try {
       const provider = getProviderForMedia(media);
       const eps = await provider.getEpisodes(media.id, media);
-      if (requestId === mediaRequestIdRef.current) setEpisodes(eps);
+      if (requestId === mediaRequestIdRef.current) {
+        setEpisodes(eps);
+        if (catalogue && !eps.length) setPlaybackUnavailable(true);
+      }
     } catch (e) {
       if (requestId === mediaRequestIdRef.current) {
         console.error(e);
-        alert(e instanceof Error ? e.message : "Impossible de charger ce média");
+        if (catalogue) setPlaybackUnavailable(true);
+        else alert(e instanceof Error ? e.message : "Impossible de charger ce média");
       }
     } finally {
       if (requestId === mediaRequestIdRef.current) setIsLoadingEpisodes(false);
+    }
+  };
+
+  // The open sheet shows the notice; playback started from history needs an alert.
+  const reportVidzyUnavailable = (media: SearchResult) => {
+    if (selectedMedia && historyMediaKey(selectedMedia) === historyMediaKey(media)) {
+      setPlaybackUnavailable(true);
+    } else {
+      alert('Lecture indisponible : Vidzy ne propose plus ce titre pour le moment.');
     }
   };
 
@@ -647,13 +682,16 @@ export default function App() {
         } else if (langs.length >= 1) {
           setIsLangModalVisible(true);
         }
+      } else if (targetMedia.providerId === 'vidzy') {
+        reportVidzyUnavailable(targetMedia);
       } else {
         alert("Aucun lien de streaming trouvé pour cet épisode.");
       }
     } catch (e) {
       if (isRemoteCacheCancellation(e)) return;
       console.error(e);
-      alert("Erreur lors de l'extraction de la vidéo");
+      if (targetMedia.providerId === 'vidzy') reportVidzyUnavailable(targetMedia);
+      else alert("Erreur lors de l'extraction de la vidéo");
     } finally {
       setIsExtracting(false);
     }
@@ -1622,6 +1660,8 @@ export default function App() {
             setSelectedMedia(null);
             setEpisodes([]);
             setIsLoadingEpisodes(false);
+            setCatalog({ status: 'none' });
+            setPlaybackUnavailable(false);
           }}
           media={selectedMedia ? {
             id: selectedMedia.id,
@@ -1631,6 +1671,8 @@ export default function App() {
             providerId: selectedMedia.providerId,
           } : null}
           isLoading={isLoadingEpisodes}
+          catalog={catalog}
+          playbackUnavailable={playbackUnavailable}
           onInitStream={() => {
             if (seasonKeys.length === 1 && seasonGroups[seasonKeys[0]].length === 1) {
               extractStreamsAndCast(seasonGroups[seasonKeys[0]][0]);

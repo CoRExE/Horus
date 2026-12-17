@@ -1,6 +1,6 @@
 # Horus API
 
-Cloudflare Worker used as a small, cacheable proxy for TMDB search. The TMDB
+Cloudflare Worker used as a small, cacheable proxy for TMDB search and title details (`/v1/search`, `/v1/details/{movie|tv}/{id}`). The TMDB
 read token stays in a Worker secret and is never bundled in HorusRemote.
 
 ## Local development
@@ -14,7 +14,7 @@ read token stays in a Worker secret and is never bundled in HorusRemote.
 ```sh
 pnpm --filter horus-api exec wrangler login
 pnpm --filter horus-api exec wrangler secret put TMDB_READ_TOKEN
-pnpm --filter horus-api deploy
+pnpm --filter horus-api run deploy
 ```
 
 The mobile app expects the Worker base URL in `EXPO_PUBLIC_HORUS_API_URL`.

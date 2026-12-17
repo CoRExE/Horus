@@ -4,11 +4,13 @@ import {
   inferStreamFormat,
   sortStreamLanguages,
   type Episode,
+  type CatalogState,
   type Stream,
 } from "@horus/core";
 import { Modal } from "./Modal";
 import { EpisodeDownloads } from "./EpisodeDownloads";
 import { EpisodePicker } from "./EpisodePicker";
+import { CatalogSheet } from "./CatalogSheet";
 import { mediaKey } from "../store/library";
 import type {
   MediaDetails,
@@ -22,6 +24,8 @@ interface Props {
   library: LibraryState;
   closeDetails: () => void;
   detailError: string;
+  catalog: CatalogState;
+  playbackUnavailable: boolean;
   detailsBusy: boolean;
   starting: boolean;
   language: string;
@@ -42,6 +46,8 @@ export function MediaDetailsDialog({
   library,
   closeDetails,
   detailError,
+  catalog,
+  playbackUnavailable,
   detailsBusy,
   starting,
   language,
@@ -59,12 +65,13 @@ export function MediaDetailsDialog({
   const groups = groupStreamsByLanguage(details.streams);
   const streams = groups[language] ?? [];
   const stream = streams[selectedStream];
+  const catalogue = details.media.providerId === "vidzy";
   return (
     <Modal title={details.media.title} onClose={closeDetails} wide>
       <div className="detail-content">
         <div className="detail-heading">
           <span className="eyebrow">
-            {details.media.type === "anime" ? "ANIMESAMA" : "VIDZY"}
+            {details.media.type === "anime" ? "ANIMESAMA" : details.media.type === "movie" ? "FILM · TMDB" : "SÉRIE · TMDB"}
           </span>
           <button
             className="secondary"
@@ -78,6 +85,12 @@ export function MediaDetailsDialog({
               : "Ajouter à ma liste"}
           </button>
         </div>
+        <CatalogSheet catalog={catalog} fallbackCover={details.media.coverUrl} />
+        {playbackUnavailable && (
+          <p className="notice">
+            Lecture indisponible : Vidzy ne propose plus ce titre pour le moment.
+          </p>
+        )}
         {detailError && (
           <p className="notice error" role="alert">
             {detailError}
@@ -86,12 +99,14 @@ export function MediaDetailsDialog({
         {detailsBusy && (
           <p className="loading-line">
             <LoaderCircle className="spin" size={20} />{" "}
-            {details.episode
-              ? "Résolution des serveurs…"
-              : "Chargement des épisodes…"}
+            {catalogue
+              ? "Recherche d’une source de lecture…"
+              : details.episode
+                ? "Résolution des serveurs…"
+                : "Chargement des épisodes…"}
           </p>
         )}
-        {details.episodes.length > 0 && (
+        {details.episodes.length > 0 && !playbackUnavailable && (
           <EpisodePicker
             key={mediaKey(details.media)}
             episodes={details.episodes}
@@ -101,7 +116,7 @@ export function MediaDetailsDialog({
             onChoose={(episode) => void chooseEpisode(details, episode)}
           />
         )}
-        {details.media.type !== "movie" && details.episodes.length > 0 && (
+        {details.media.type !== "movie" && details.episodes.length > 0 && !playbackUnavailable && (
           <EpisodeDownloads key={`downloads:${mediaKey(details.media)}`} episodes={details.episodes} language={language}
             disabled={detailsBusy || starting || !ffmpeg}
             onDownload={(episodes, targetLanguage) => downloadEpisodes(details, episodes, targetLanguage, stream?.server)} />
