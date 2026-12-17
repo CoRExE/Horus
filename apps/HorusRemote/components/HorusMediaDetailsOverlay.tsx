@@ -1,9 +1,10 @@
 import React from 'react';
-import { View, Text, Image, StyleSheet, Modal, Pressable, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, Image, StyleSheet, Modal, Pressable, TouchableOpacity, ActivityIndicator, ScrollView } from 'react-native';
 import { MotiView } from 'moti';
 import { Bookmark, Check, Download } from 'lucide-react-native';
 import { useUserStore, MediaItem } from '../store/useUserStore';
-import { watchedMediaKey } from '@horus/core';
+import { watchedMediaKey, type CatalogState } from '@horus/core';
+import { CatalogSection } from './CatalogSection';
 
 export interface HorusMediaDetailsOverlayProps {
   visible: boolean;
@@ -14,6 +15,8 @@ export interface HorusMediaDetailsOverlayProps {
   isDownloading?: boolean;
   isDownloaded?: boolean;
   isLoading?: boolean;
+  catalog?: CatalogState;
+  playbackUnavailable?: boolean;
 }
 
 const COLOR_OVERLAY = 'rgba(11, 15, 25, 0.85)';
@@ -32,6 +35,8 @@ export const HorusMediaDetailsOverlay: React.FC<HorusMediaDetailsOverlayProps> =
   isDownloading = false,
   isDownloaded = false,
   isLoading = false,
+  catalog = { status: 'none' },
+  playbackUnavailable = false,
 }) => {
   const toggleWishlist = useUserStore((state) => state.toggleWishlist);
   const wishlist = useUserStore((state) => state.wishlist);
@@ -74,7 +79,7 @@ export const HorusMediaDetailsOverlay: React.FC<HorusMediaDetailsOverlayProps> =
           <View style={styles.notchTopLeft} pointerEvents="none" />
           <View style={styles.notchBottomRight} pointerEvents="none" />
 
-          <View style={styles.content}>
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
             {media.imageUrl ? (
               <Image source={{ uri: media.imageUrl }} style={styles.image} />
             ) : (
@@ -87,17 +92,27 @@ export const HorusMediaDetailsOverlay: React.FC<HorusMediaDetailsOverlayProps> =
               {media.title}
             </Text>
 
+            <CatalogSection catalog={catalog} />
+
+            {playbackUnavailable && (
+              <Text style={styles.unavailable}>
+                LECTURE INDISPONIBLE · Vidzy ne propose plus ce titre pour le moment.
+              </Text>
+            )}
+
             <View style={styles.actionsContainer}>
               <TouchableOpacity
                 style={styles.actionButton}
                 activeOpacity={0.7}
                 onPress={onInitStream}
-                disabled={isLoading}
+                disabled={isLoading || playbackUnavailable}
               >
                 {isLoading ? (
                   <ActivityIndicator size="small" color={COLOR_ACCENT_CYAN} />
                 ) : (
-                  <Text style={styles.actionButtonText}>INITIALIZE STREAM</Text>
+                  <Text style={[styles.actionButtonText, playbackUnavailable && styles.actionButtonTextDisabled]}>
+                    {playbackUnavailable ? 'NO SIGNAL' : 'INITIALIZE STREAM'}
+                  </Text>
                 )}
               </TouchableOpacity>
 
@@ -131,7 +146,7 @@ export const HorusMediaDetailsOverlay: React.FC<HorusMediaDetailsOverlayProps> =
                 />
               </TouchableOpacity>
             </View>
-          </View>
+          </ScrollView>
         </MotiView>
       </View>
     </Modal>
@@ -152,15 +167,33 @@ const styles = StyleSheet.create({
   },
   panel: {
     width: '100%',
-    maxWidth: 380,
+    maxWidth: 420,
+    maxHeight: '92%',
     backgroundColor: COLOR_PANEL,
     borderWidth: 1,
     borderColor: COLOR_BORDER,
     position: 'relative',
   },
+  scroll: {
+    flexGrow: 0,
+  },
   content: {
     padding: 25,
     alignItems: 'center',
+  },
+  unavailable: {
+    alignSelf: 'stretch',
+    color: '#94A3B8',
+    fontSize: 12,
+    letterSpacing: 0.5,
+    lineHeight: 18,
+    borderWidth: 1,
+    borderColor: COLOR_BORDER,
+    padding: 12,
+    marginBottom: 16,
+  },
+  actionButtonTextDisabled: {
+    color: '#64748B',
   },
   notchTopLeft: {
     position: 'absolute',
@@ -208,7 +241,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     textAlign: 'center',
     letterSpacing: 0.5,
-    marginBottom: 30,
+    marginBottom: 20,
   },
   actionsContainer: {
     flexDirection: 'row',

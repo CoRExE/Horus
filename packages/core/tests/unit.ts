@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { testAnimeSamaLanguages } from './anime-sama';
 import { testVidzyMediaTypes } from './vidzy';
+import { testCatalogDetails } from './catalog';
 import {
   formatRemoteMediaTitle,
   formatDlnaTime,
@@ -368,7 +369,7 @@ assert.equal(
   'HLS is preferred: it carries the separate audio tracks'
 );
 
-testAnimeSamaLanguages().then(testVidzyMediaTypes).then(() => {
+testAnimeSamaLanguages().then(testVidzyMediaTypes).then(testCatalogDetails).then(() => {
   console.log('Core unit tests passed (including Anime-sama languages and Vidzy media types).');
 }).catch(error => {
   console.error(error);
