@@ -1,19 +1,16 @@
 import {
   AnimeSamaProvider,
-  VidzyProvider,
+  MoviezProvider,
   type SearchResult,
   type HorusProvider,
 } from "@horus/core";
 import { useLibrary } from "../store/library";
-import { invoke } from "@tauri-apps/api/core";
 
 export function providerFor(media: Pick<SearchResult, "providerId">): HorusProvider {
   return media.providerId === "anime-sama"
     ? new AnimeSamaProvider()
-    : new VidzyProvider({ catalogApiUrl: useLibrary.getState().apiUrl,
-        resolveSession: (embed, referer) => invoke<{ key: string; userAgent: string }>(
-          "resolve_vidzy_session", { embed, referer }),
-      });
+    // The TMDB catalogue keeps its historical "vidzy" id; Moviez now plays it.
+    : new MoviezProvider({ catalogApiUrl: useLibrary.getState().apiUrl });
 }
 
 export async function searchMedia(

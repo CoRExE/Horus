@@ -88,7 +88,7 @@ export function MediaDetailsDialog({
         <CatalogSheet catalog={catalog} fallbackCover={details.media.coverUrl} />
         {playbackUnavailable && (
           <p className="notice">
-            Lecture indisponible : Vidzy ne propose plus ce titre pour le moment.
+            Lecture indisponible : Moviez ne propose plus ce titre pour le moment.
           </p>
         )}
         {detailError && (
