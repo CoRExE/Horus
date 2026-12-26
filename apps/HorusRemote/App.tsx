@@ -1,6 +1,11 @@
 import { StatusBar } from 'expo-status-bar';
+import { HudModal } from './components/hud/Hud';
+import { useFonts } from 'expo-font';
+import { ShareTechMono_400Regular } from '@expo-google-fonts/share-tech-mono/400Regular';
+import { Orbitron_700Bold } from '@expo-google-fonts/orbitron/700Bold';
+import { HUD, FONT, hudStyles, tint, applyAccent } from './components/hud/theme';
 import { StyleSheet, Text, View, ScrollView, Image, TouchableOpacity, Platform, PermissionsAndroid, ActivityIndicator, Modal, Linking, Alert, AppState } from 'react-native';
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useImmersiveNavigation } from './services/immersiveNavigation';
 import { runDownloadBatch } from './services/downloadBatch';
@@ -172,6 +177,17 @@ export default function App() {
   const vidzy = useMemo(() => new MoviezProvider({ catalogApiUrl: apiUrl }), [apiUrl]);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [isBooting, setIsBooting] = useState(true);
+  const [fontsLoaded, fontError] = useFonts({ ShareTechMono_400Regular, Orbitron_700Bold });
+  const finishBoot = useCallback(() => setIsBooting(false), []);
+  const [storeReady, setStoreReady] = useState(() => useUserStore.persist.hasHydrated());
+  useEffect(() => {
+    if (useUserStore.persist.hasHydrated()) setStoreReady(true);
+    return useUserStore.persist.onFinishHydration(() => setStoreReady(true));
+  }, []);
+  // The chosen main colour is applied before the children render; the main
+  // tree is remounted under its key so every screen picks it up.
+  const accent = useUserStore(state => state.accent);
+  applyAccent(accent);
   const [mediaType, setMediaType] = useState<MediaSection>('anime');
   const [search, setSearch] = useState('');
   const [isSearching, setIsSearching] = useState(false);
@@ -1477,12 +1493,12 @@ export default function App() {
   }, [remotePlayback]);
 
   if (isBooting) {
-    return <HorusBootSequence onBootComplete={() => setIsBooting(false)} />;
+    return <HorusBootSequence ready={storeReady && (fontsLoaded || !!fontError)} onBootComplete={finishBoot} />;
   }
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView key={HUD.cyan} style={styles.container}>
         <StatusBar style="light" />
 
         {/* HEADER / SEARCH */}
@@ -1507,8 +1523,8 @@ export default function App() {
           onPressSettings={() => setSettingsVisible(true)}
         />
         {mediaType === 'film_series' && !apiUrl && (
-          <TouchableOpacity accessibilityRole="button" onPress={() => setSettingsVisible(true)} style={{ padding: 14, marginHorizontal: 20, backgroundColor: '#202338', borderRadius: 10 }}>
-            <Text style={{ color: '#F8FAFC' }}>Configure l’adresse de ton catalogue HorusApi dans les paramètres pour rechercher des films et séries.</Text>
+          <TouchableOpacity accessibilityRole="button" onPress={() => setSettingsVisible(true)} style={{ padding: 14, marginHorizontal: 20, backgroundColor: HUD.panel }}>
+            <Text style={{ color: HUD.text }}>Configure l’adresse de ton catalogue HorusApi dans les paramètres pour rechercher des films et séries.</Text>
           </TouchableOpacity>
         )}
         <ReleaseUpdateBanner updates={updates} onOpen={() => setSettingsVisible(true)} />
@@ -1565,7 +1581,7 @@ export default function App() {
               }} />
             </View>
           ) : isSearching && (mediaType === 'anime' || mediaType === 'film_series') ? (
-            <ActivityIndicator size="large" color="#8B5CF6" style={{ marginTop: 50 }} />
+            <ActivityIndicator size="large" color={HUD.cyan} style={{ marginTop: 50 }} />
           ) : (
             <View style={styles.grid}>
               {mediaType === 'downloads' && offlineMedia.length > 0 && (
@@ -1637,7 +1653,7 @@ export default function App() {
                       Marquez un titre comme vu sans le retirer de votre liste. Ce statut concerne le titre entier et reste indépendant de l’historique.
                     </Text>,
                     ...groupLibraryMedia(dataToDisplay).flatMap(group => [
-                      <Text key={`category-${group.type}`} accessibilityRole="header" style={[styles.offlineHint, { color: '#E2E8F0', fontSize: 18, fontWeight: 'bold', marginTop: 12 }]}>
+                      <Text key={`category-${group.type}`} accessibilityRole="header" style={[styles.offlineHint, { color: HUD.text, fontFamily: FONT.mono, fontSize: 18, marginTop: 12 }]}>
                         {group.title} · {group.items.length}
                       </Text>,
                       ...group.items.map(renderCard),
@@ -1724,12 +1740,7 @@ export default function App() {
         />
 
         {/* --- Modal de sélection de la langue (façon Bottom Sheet) --- */}
-        <Modal
-          visible={isLangModalVisible}
-          animationType="slide"
-          transparent={true}
-          onRequestClose={() => setIsLangModalVisible(false)}
-        >
+        <HudModal visible={isLangModalVisible} onRequestClose={() => setIsLangModalVisible(false)} align="fill">
           <View style={styles.langModalOverlay}>
             <View style={styles.langModalContent}>
               <Text style={styles.langModalTitle}>Choisir la version</Text>
@@ -1759,7 +1770,7 @@ export default function App() {
               </TouchableOpacity>
             </View>
           </View>
-        </Modal>
+        </HudModal>
 
         {/* Lecteur Vidéo en plein écran */}
         {allStreams.length > 0 && (
@@ -1812,20 +1823,15 @@ export default function App() {
           }}
         />
 
-        <Modal
-          visible={isCachingMedia || !!offlineBatch}
-          transparent={true}
-          animationType="fade"
-          onRequestClose={() => {
+        <HudModal visible={isCachingMedia || !!offlineBatch} onRequestClose={() => {
             cacheCancelledRef.current = true;
             if (offlineBatchRef.current) offlineBatchRef.current.cancelled = true;
             if (downloadingEpisodeId || offlineBatchRef.current) setPendingOfflineDownload(null);
             LocalVideoProxy.cancelCache().catch(console.error);
-          }}
-        >
+          }} align="fill">
           <View style={styles.cacheModalOverlay}>
             <View style={styles.cacheModalContent}>
-              <ActivityIndicator size="large" color="#00FFFF" />
+              <ActivityIndicator size="large" color={HUD.cyan} />
               <Text style={styles.cacheModalTitle}>
                 {offlineBatch ? `Épisode ${offlineBatch.index} / ${offlineBatch.total} · ${offlineBatch.language}` : downloadingEpisodeId ? 'Téléchargement hors ligne' : 'Préparation pour la TV'}
               </Text>
@@ -1881,7 +1887,7 @@ export default function App() {
               </TouchableOpacity>
             </View>
           </View>
-        </Modal>
+        </HudModal>
 
         {/* Télécommande Cast */}
         {isCastRemoteVisible && (
@@ -1936,91 +1942,90 @@ export default function App() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0B0F19' },
+const styles = hudStyles(() => ({
+  container: { flex: 1, backgroundColor: HUD.bg },
 
   header: { paddingHorizontal: 20, marginTop: 20, marginBottom: 20 },
-  appTitle: { color: '#F8FAFC', fontSize: 28, fontWeight: 'bold', marginBottom: 15, letterSpacing: -0.5 },
+  appTitle: { color: HUD.text, fontFamily: FONT.mono, fontSize: 28, marginBottom: 15, letterSpacing: -0.5 },
 
   pillsContainer: { flexDirection: 'row', marginBottom: 15 },
   pill: { 
     paddingVertical: 10, 
     paddingHorizontal: 20, 
-    backgroundColor: '#0B0F19', 
+    backgroundColor: HUD.bg, 
     marginRight: 12, 
     borderWidth: 1, 
-    borderColor: '#1E293B',
+    borderColor: HUD.line,
     borderLeftWidth: 3 // Cyber edge
   },
   pillActive: { 
-    backgroundColor: 'rgba(0, 255, 255, 0.05)', 
-    borderColor: '#00FFFF',
-    borderLeftColor: '#8B5CF6',
+    backgroundColor: tint(0.05), 
+    borderColor: HUD.cyan,
+    borderLeftColor: HUD.cyan,
   },
-  pillText: { color: '#475569', fontWeight: 'bold', letterSpacing: 1, fontSize: 12, textTransform: 'uppercase' },
-  pillTextActive: { color: '#00FFFF' },
+  pillText: { color: HUD.label, letterSpacing: 1, fontFamily: FONT.mono, fontSize: 12, textTransform: 'uppercase' },
+  pillTextActive: { color: HUD.cyan },
 
-  searchInput: { backgroundColor: '#1A1F2E', color: '#F8FAFC', paddingHorizontal: 20, paddingVertical: 15, borderRadius: 12, fontSize: 16, borderWidth: 1, borderColor: '#2A3143' },
+  searchInput: { backgroundColor: HUD.panel, color: HUD.text, paddingHorizontal: 20, paddingVertical: 15, fontFamily: FONT.mono, fontSize: 16, borderWidth: 1, borderColor: HUD.line },
 
   scrollContent: { paddingBottom: 40 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 15, justifyContent: 'space-between' },
-  card: { width: '48%', marginBottom: 15, borderRadius: 12, backgroundColor: '#1A1F2E', overflow: 'hidden', borderWidth: 1, borderColor: 'transparent' },
+  card: { width: '48%', marginBottom: 15, backgroundColor: HUD.panel, overflow: 'hidden', borderWidth: 1, borderColor: 'transparent' },
   cardImage: { width: '100%', height: 220, resizeMode: 'cover' },
   cardInfo: { padding: 12 },
-  cardTitle: { color: '#F8FAFC', fontSize: 14, fontWeight: '600', marginBottom: 4 },
-  cardSubtitle: { color: '#8B5CF6', fontSize: 12, fontWeight: '500', textTransform: 'capitalize' },
+  cardTitle: { color: HUD.text, fontFamily: FONT.mono, fontSize: 14, marginBottom: 4 },
+  cardSubtitle: { color: HUD.cyan, fontFamily: FONT.mono, fontSize: 12, textTransform: 'capitalize' },
 
-  emptyText: { color: '#94A3B8', textAlign: 'center', width: '100%', marginTop: 20, paddingHorizontal: 20, lineHeight: 22 },
-  offlineHint: { color: '#64748B', width: '100%', marginBottom: 14, paddingHorizontal: 5, fontSize: 12, lineHeight: 18 },
+  emptyText: { color: HUD.textDim, textAlign: 'center', width: '100%', marginTop: 20, paddingHorizontal: 20, lineHeight: 22 },
+  offlineHint: { color: HUD.label, width: '100%', marginBottom: 14, paddingHorizontal: 5, fontFamily: FONT.mono, fontSize: 12, lineHeight: 18 },
 
   // Modal Custom Styling
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20 },
-  modalTitle: { color: '#FFF', fontSize: 24, fontWeight: 'bold', textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
-  modalSubtitle: { color: '#A78BFA', fontSize: 14, fontWeight: '600', marginTop: 4, letterSpacing: 1 },
-  closeBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center', marginLeft: 15 },
-  closeBtnText: { color: '#FFF', fontSize: 16, fontWeight: 'bold' },
+  modalTitle: { color: HUD.text, fontFamily: FONT.display, fontSize: 18, letterSpacing: 3 },
+  modalSubtitle: { color: HUD.cyan, fontFamily: FONT.mono, fontSize: 14, marginTop: 4, letterSpacing: 1 },
+  closeBtn: { width: 40, height: 40, backgroundColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center', marginLeft: 15 },
+  closeBtnText: { color: HUD.text, fontFamily: FONT.mono, fontSize: 16 },
 
   // Season Tabs
   seasonContainer: { marginBottom: 15 },
-  seasonTab: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.05)', marginRight: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
-  seasonTabActive: { backgroundColor: '#8B5CF6', borderColor: '#8B5CF6' },
-  seasonTabText: { color: '#94A3B8', fontWeight: '600', fontSize: 14 },
-  seasonTabTextActive: { color: '#FFF' },
+  seasonTab: { paddingVertical: 10, paddingHorizontal: 18, backgroundColor: 'rgba(255,255,255,0.05)', marginRight: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  seasonTabActive: { backgroundColor: HUD.cyan, borderColor: HUD.cyan },
+  seasonTabText: { color: HUD.textDim, fontFamily: FONT.mono, fontSize: 14 },
+  seasonTabTextActive: { color: HUD.text },
 
   // Episodes List
   episodesList: { flex: 1 },
-  episodeCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.05)', padding: 12, borderRadius: 12, marginBottom: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
+  episodeCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.05)', padding: 12, marginBottom: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
   episodeNumber: { width: 40, justifyContent: 'center', alignItems: 'center' },
-  episodeNumberText: { color: '#94A3B8', fontSize: 16, fontWeight: 'bold' },
+  episodeNumberText: { color: HUD.textDim, fontFamily: FONT.mono, fontSize: 16 },
   episodeInfo: { flex: 1, paddingHorizontal: 10 },
-  episodeText: { color: '#FFF', fontSize: 15, fontWeight: '500' },
-  playIconBox: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(139, 92, 246, 0.2)', justifyContent: 'center', alignItems: 'center' },
-  playIconText: { color: '#A78BFA', fontSize: 12, marginLeft: 2 },
+  episodeText: { color: HUD.text, fontFamily: FONT.mono, fontSize: 15 },
+  playIconBox: { width: 36, height: 36, backgroundColor: tint(0.2), justifyContent: 'center', alignItems: 'center' },
+  playIconText: { color: HUD.cyan, fontFamily: FONT.mono, fontSize: 12, marginLeft: 2 },
 
   // --- Modale Langues (Bottom Sheet) ---
   langModalOverlay: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.6)'
+    backgroundColor: 'transparent'
   },
   langModalContent: {
-    backgroundColor: '#1A1F2E',
+    backgroundColor: HUD.panel,
     padding: 25,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingBottom: 25
   },
   langModalTitle: {
-    color: '#FFF',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 20,
-    fontWeight: 'bold',
     marginBottom: 20,
     textAlign: 'center'
   },
   langButton: {
-    backgroundColor: '#2A3143',
+    backgroundColor: HUD.line,
     padding: 16,
-    borderRadius: 14,
     marginBottom: 12,
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -2029,73 +2034,71 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.05)'
   },
   langButtonText: {
-    color: '#F8FAFC',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 16,
-    fontWeight: '600',
     letterSpacing: 0.5
   },
   langButtonSubtext: {
-    color: '#8B5CF6',
+    color: HUD.cyan,
+    fontFamily: FONT.mono,
     fontSize: 12,
-    fontWeight: '500'
   },
   langCancelButton: {
     marginTop: 10,
     padding: 16,
-    borderRadius: 14,
     alignItems: 'center'
   },
   langCancelText: {
-    color: '#94A3B8',
+    color: HUD.textDim,
+    fontFamily: FONT.mono,
     fontSize: 16,
-    fontWeight: '600'
   },
   cacheModalOverlay: {
     flex: 1,
     justifyContent: 'center',
     padding: 28,
-    backgroundColor: 'rgba(0, 0, 0, 0.82)',
+    backgroundColor: 'transparent',
   },
   cacheModalContent: {
     padding: 24,
-    borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(0, 255, 255, 0.28)',
-    backgroundColor: '#111827',
+    borderColor: tint(0.28),
+    backgroundColor: HUD.panel,
     alignItems: 'center',
   },
   cacheModalTitle: {
-    color: '#F8FAFC',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 20,
-    fontWeight: '700',
     marginTop: 18,
   },
   cacheModalText: {
-    color: '#94A3B8',
+    color: HUD.textDim,
+    fontFamily: FONT.mono,
     fontSize: 14,
     marginTop: 8,
   },
   cacheModalProgress: {
-    color: '#00FFFF',
+    color: HUD.cyan,
+    fontFamily: FONT.mono,
     fontSize: 15,
-    fontWeight: '700',
     marginTop: 18,
   },
   cacheProgressTrack: {
     width: '100%',
     height: 7,
-    borderRadius: 4,
     overflow: 'hidden',
-    backgroundColor: '#253044',
+    backgroundColor: HUD.line,
     marginTop: 14,
   },
   cacheProgressFill: {
     height: '100%',
-    borderRadius: 4,
-    backgroundColor: '#00FFFF',
+    backgroundColor: HUD.cyan,
   },
   cacheModalHint: {
-    color: '#64748B',
+    color: HUD.label,
+    fontFamily: FONT.mono,
     fontSize: 12,
     textAlign: 'center',
     marginTop: 14,
@@ -2104,12 +2107,11 @@ const styles = StyleSheet.create({
     marginTop: 22,
     paddingHorizontal: 24,
     paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: '#253044',
+    backgroundColor: HUD.line,
   },
   cacheCancelText: {
-    color: '#F8FAFC',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 15,
-    fontWeight: '600',
   }
-});
+}));

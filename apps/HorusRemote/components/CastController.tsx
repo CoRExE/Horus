@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { HUD, FONT, hudStyles, tint } from './hud/theme';
 import {
   ActivityIndicator,
   AppState,
@@ -25,7 +26,6 @@ import {
   VolumeX,
   X,
 } from 'lucide-react-native';
-import { MotiView } from 'moti';
 import { formatPlaybackTime, selectPlaybackDuration } from '@horus/core';
 import { DlnaDevice } from '../hooks/useDlnaDiscovery';
 import { dlnaController, DlnaTransportState } from '../services/dlnaController';
@@ -303,12 +303,7 @@ export const CastController: React.FC<CastControllerProps> = ({
 
   return (
     <View style={styles.container}>
-      <MotiView
-        from={{ opacity: 0.25, scale: 0.98 }}
-        animate={{ opacity: 0.65, scale: 1 }}
-        transition={{ type: 'timing', duration: 2_000, loop: true }}
-        style={styles.glowBg}
-      />
+      <View pointerEvents="none" style={styles.glowBg} />
 
       <ScrollView
         style={styles.scroll}
@@ -322,7 +317,7 @@ export const CastController: React.FC<CastControllerProps> = ({
               <Text style={styles.stateLabel}>{stateLabel}</Text>
             </View>
             <TouchableOpacity style={styles.iconButtonSmall} onPress={onClose}>
-              <X color="#94A3B8" size={20} />
+              <X color={HUD.textDim} size={20} />
             </TouchableOpacity>
           </View>
 
@@ -356,7 +351,7 @@ export const CastController: React.FC<CastControllerProps> = ({
               onPress={() => seekTo(current => current - 10)}
               disabled={isCommandPending || !canSeek}
             >
-              <Rewind color="#F8FAFC" size={24} />
+              <Rewind color={HUD.text} size={24} />
               <Text style={styles.seekLabel}>10s</Text>
             </TouchableOpacity>
 
@@ -366,11 +361,11 @@ export const CastController: React.FC<CastControllerProps> = ({
               disabled={isCommandPending}
             >
               {isCommandPending ? (
-                <ActivityIndicator color="#0B0F19" />
+                <ActivityIndicator color={HUD.bg} />
               ) : isPlaying ? (
-                <Pause color="#0B0F19" size={34} fill="#0B0F19" />
+                <Pause color={HUD.bg} size={34} fill={HUD.bg} />
               ) : (
-                <Play color="#0B0F19" size={34} fill="#0B0F19" />
+                <Play color={HUD.bg} size={34} fill={HUD.bg} />
               )}
             </TouchableOpacity>
 
@@ -379,7 +374,7 @@ export const CastController: React.FC<CastControllerProps> = ({
               onPress={() => seekTo(current => current + 10)}
               disabled={isCommandPending || !canSeek}
             >
-              <FastForward color="#F8FAFC" size={24} />
+              <FastForward color={HUD.text} size={24} />
               <Text style={styles.seekLabel}>10s</Text>
             </TouchableOpacity>
           </View>
@@ -394,7 +389,7 @@ export const CastController: React.FC<CastControllerProps> = ({
                 onPress={onPreviousEpisode}
                 disabled={!hasPreviousEpisode || isChangingEpisode}
               >
-                <SkipBack color="#00FFFF" size={20} />
+                <SkipBack color={HUD.cyan} size={20} />
                 <Text style={styles.episodeButtonText}>PRÉCÉDENT</Text>
               </TouchableOpacity>
 
@@ -407,9 +402,9 @@ export const CastController: React.FC<CastControllerProps> = ({
                 disabled={!hasNextEpisode || isChangingEpisode}
               >
                 {isChangingEpisode ? (
-                  <ActivityIndicator size="small" color="#00FFFF" />
+                  <ActivityIndicator size="small" color={HUD.cyan} />
                 ) : (
-                  <SkipForward color="#00FFFF" size={20} />
+                  <SkipForward color={HUD.cyan} size={20} />
                 )}
                 <Text style={styles.episodeButtonText}>SUIVANT</Text>
               </TouchableOpacity>
@@ -423,9 +418,9 @@ export const CastController: React.FC<CastControllerProps> = ({
               disabled={!canControlVolume || isCommandPending}
             >
               {isMuted || volume === 0 ? (
-                <VolumeX color="#F8FAFC" size={23} />
+                <VolumeX color={HUD.text} size={23} />
               ) : (
-                <Volume2 color="#F8FAFC" size={23} />
+                <Volume2 color={HUD.text} size={23} />
               )}
             </TouchableOpacity>
             <TouchableOpacity
@@ -433,7 +428,7 @@ export const CastController: React.FC<CastControllerProps> = ({
               onPress={() => changeVolume(volume - 5)}
               disabled={!canControlVolume || isCommandPending}
             >
-              <Minus color="#94A3B8" size={18} />
+              <Minus color={HUD.textDim} size={18} />
             </TouchableOpacity>
             <View style={styles.volumeTrack}>
               <View style={[styles.volumeFill, { width: `${isMuted ? 0 : volume}%` }]} />
@@ -444,7 +439,7 @@ export const CastController: React.FC<CastControllerProps> = ({
               onPress={() => changeVolume(volume + 5)}
               disabled={!canControlVolume || isCommandPending}
             >
-              <Plus color="#94A3B8" size={18} />
+              <Plus color={HUD.textDim} size={18} />
             </TouchableOpacity>
           </View>
 
@@ -465,7 +460,7 @@ export const CastController: React.FC<CastControllerProps> = ({
             onPress={handleStop}
             disabled={isCommandPending}
           >
-            <Square color="#F87171" size={18} fill="#F87171" />
+            <Square color={HUD.magenta} size={18} fill={HUD.magenta} />
             <Text style={styles.stopButtonText}>ARRÊTER LA DIFFUSION</Text>
           </TouchableOpacity>
 
@@ -484,14 +479,14 @@ export const CastController: React.FC<CastControllerProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const styles = hudStyles(() => ({
   container: {
     flex: 1,
-    backgroundColor: '#0B0F19',
+    backgroundColor: HUD.bg,
   },
   glowBg: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(139, 92, 246, 0.1)',
+    backgroundColor: tint(0.1),
   },
   scroll: {
     flex: 1,
@@ -506,12 +501,11 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 440,
     alignSelf: 'center',
-    backgroundColor: '#131A2A',
-    borderRadius: 24,
+    backgroundColor: HUD.panel,
     padding: 24,
     borderWidth: 1,
-    borderColor: '#8B5CF6',
-    shadowColor: '#8B5CF6',
+    borderColor: HUD.cyan,
+    shadowColor: HUD.cyan,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.35,
     shadowRadius: 18,
@@ -522,30 +516,29 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   statusLabel: {
-    color: '#00FFFF',
+    color: HUD.cyan,
+    fontFamily: FONT.mono,
     fontSize: 11,
-    fontWeight: 'bold',
     letterSpacing: 2,
   },
   stateLabel: {
-    color: '#64748B',
+    color: HUD.label,
+    fontFamily: FONT.mono,
     fontSize: 10,
-    fontWeight: '700',
     letterSpacing: 1.5,
     marginTop: 5,
   },
   iconButtonSmall: {
     width: 38,
     height: 38,
-    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.06)',
   },
   title: {
-    color: '#F8FAFC',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 23,
-    fontWeight: 'bold',
     lineHeight: 30,
     marginTop: 28,
     marginBottom: 30,
@@ -562,8 +555,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     height: 4,
-    borderRadius: 2,
-    backgroundColor: '#00FFFF',
+    backgroundColor: HUD.cyan,
   },
   progressThumb: {
     position: 'absolute',
@@ -571,9 +563,9 @@ const styles = StyleSheet.create({
     height: 14,
     marginLeft: -7,
     borderRadius: 7,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: HUD.text,
     borderWidth: 3,
-    borderColor: '#00FFFF',
+    borderColor: HUD.cyan,
   },
   timeRow: {
     flexDirection: 'row',
@@ -581,7 +573,8 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   timeText: {
-    color: '#94A3B8',
+    color: HUD.textDim,
+    fontFamily: FONT.mono,
     fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
@@ -595,25 +588,23 @@ const styles = StyleSheet.create({
   secondaryControl: {
     width: 62,
     height: 62,
-    borderRadius: 31,
     backgroundColor: 'rgba(255,255,255,0.07)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   seekLabel: {
-    color: '#94A3B8',
+    color: HUD.textDim,
+    fontFamily: FONT.mono,
     fontSize: 9,
-    fontWeight: '700',
     marginTop: -2,
   },
   playButton: {
     width: 78,
     height: 78,
-    borderRadius: 39,
-    backgroundColor: '#00FFFF',
+    backgroundColor: HUD.cyan,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#00FFFF',
+    shadowColor: HUD.cyan,
     shadowOpacity: 0.6,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 0 },
@@ -626,24 +617,22 @@ const styles = StyleSheet.create({
   episodeButton: {
     flex: 1,
     minHeight: 48,
-    borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(0,255,255,0.3)',
-    backgroundColor: 'rgba(0,255,255,0.06)',
+    borderColor: tint(0.3),
+    backgroundColor: tint(0.06),
     flexDirection: 'row',
     gap: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
   episodeButtonText: {
-    color: '#00FFFF',
+    color: HUD.cyan,
+    fontFamily: FONT.mono,
     fontSize: 10,
-    fontWeight: '800',
     letterSpacing: 0.8,
   },
   volumeCard: {
     minHeight: 58,
-    borderRadius: 14,
     paddingHorizontal: 12,
     backgroundColor: 'rgba(255,255,255,0.05)',
     flexDirection: 'row',
@@ -665,30 +654,32 @@ const styles = StyleSheet.create({
   volumeTrack: {
     flex: 1,
     height: 4,
-    borderRadius: 2,
-    backgroundColor: '#334155',
+    backgroundColor: HUD.line,
     overflow: 'hidden',
   },
   volumeFill: {
     height: '100%',
-    backgroundColor: '#8B5CF6',
+    backgroundColor: HUD.cyan,
   },
   volumeText: {
     width: 38,
-    color: '#CBD5E1',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 11,
     textAlign: 'right',
     fontVariant: ['tabular-nums'],
   },
   hintText: {
-    color: '#64748B',
+    color: HUD.label,
+    fontFamily: FONT.mono,
     fontSize: 11,
     lineHeight: 16,
     marginTop: 8,
     textAlign: 'center',
   },
   errorText: {
-    color: '#FCA5A5',
+    color: HUD.magenta,
+    fontFamily: FONT.mono,
     fontSize: 12,
     lineHeight: 17,
     marginTop: 12,
@@ -697,7 +688,6 @@ const styles = StyleSheet.create({
   stopButton: {
     minHeight: 48,
     marginTop: 24,
-    borderRadius: 12,
     borderWidth: 1,
     borderColor: 'rgba(248,113,113,0.35)',
     backgroundColor: 'rgba(248,113,113,0.06)',
@@ -707,9 +697,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   stopButtonText: {
-    color: '#F87171',
+    color: HUD.magenta,
+    fontFamily: FONT.mono,
     fontSize: 11,
-    fontWeight: '800',
     letterSpacing: 1,
   },
   disconnectButton: {
@@ -719,12 +709,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   disconnectButtonText: {
-    color: '#64748B',
+    color: HUD.label,
+    fontFamily: FONT.mono,
     fontSize: 10,
-    fontWeight: '700',
     letterSpacing: 0.9,
   },
   disabled: {
     opacity: 0.35,
   },
-});
+}));

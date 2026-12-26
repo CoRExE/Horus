@@ -1,16 +1,10 @@
 import { groupStreamsByLanguage, normalizeStreamLanguage, sortStreamLanguages } from "@horus/core";
-import { useState } from "react";
-import {
-  Film,
-  Sparkles,
-  Heart,
-  History,
-  Download,
-  Settings,
-  Monitor,
-  Check,
-  X,
-} from "lucide-react";
+import { useAccent } from "./theme/accent";
+import { useEffect, useRef, useState } from "react";
+import { Check, X } from "lucide-react";
+import { Decrypt } from "./hud/Decrypt";
+import { HudFrame, ShortcutBar } from "./hud/HudFrame";
+import { LEAVE_MS, prefersReducedMotion } from "./hud/motion";
 import { CatalogueScreen } from "./screens/CatalogueScreen";
 import { LibraryScreen } from "./screens/LibraryScreen";
 import { DownloadsScreen } from "./screens/DownloadsScreen";
@@ -33,14 +27,15 @@ import { UpdateNotice } from "./components/UpdateNotice";
 import { useSettings } from "./hooks/useSettings";
 import type { Section } from "./types/media";
 const sections = [
-  { id: "catalogue", label: "Films & séries", icon: Film },
-  { id: "anime", label: "Animés", icon: Sparkles },
-  { id: "wishlist", label: "Ma liste", icon: Heart },
-  { id: "history", label: "Historique", icon: History },
-  { id: "downloads", label: "Téléchargements", icon: Download },
-  { id: "settings", label: "Paramètres", icon: Settings },
+  { id: "catalogue", label: "Films & séries" },
+  { id: "anime", label: "Animés" },
+  { id: "wishlist", label: "Ma liste" },
+  { id: "history", label: "Historique" },
+  { id: "downloads", label: "Téléchargements" },
+  { id: "settings", label: "Paramètres" },
 ] as const;
 export default function App() {
+  useAccent();
   const library = useLibrary();
   const [focusDownloadSettings, setFocusDownloadSettings] = useState(false);
   const [section, setSection] = useState<Section>("catalogue");
@@ -116,17 +111,56 @@ export default function App() {
     setError,
     setNotice,
   );
+  // Leaving a screen plays the assembly animation in reverse, then switches.
+  // The stage is inert meanwhile, so nothing is validated blindly.
+  const [leaving, setLeaving] = useState(false);
+  const leaveTimer = useRef(0);
   const navigate = (next: Section) => {
-    setFocusDownloadSettings(false);
-    resetSearch();
-    setSection(next);
-    setError("");
-    setNotice("");
-    if (next === "downloads")
-      void refreshOffline().catch((error) => setError(errorMessage(error)));
+    const apply = () => {
+      setLeaving(false);
+      setFocusDownloadSettings(false);
+      resetSearch();
+      setSection(next);
+      setError("");
+      setNotice("");
+      if (next === "downloads")
+        void refreshOffline().catch((error) => setError(errorMessage(error)));
+    };
+    window.clearTimeout(leaveTimer.current);
+    if (next === section || prefersReducedMotion()) {
+      apply();
+      return;
+    }
+    setLeaving(true);
+    leaveTimer.current = window.setTimeout(apply, LEAVE_MS);
   };
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      if (target instanceof Element && target.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (document.querySelector("dialog[open]")) return;
+      const index = Number(event.key);
+      if (Number.isInteger(index) && index >= 1 && index <= sections.length) {
+        event.preventDefault();
+        navigateRef.current(sections[index - 1].id);
+      } else if (event.key === "/") {
+        const input = document.querySelector<HTMLInputElement>(".search-form input");
+        if (input) {
+          event.preventDefault();
+          input.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const current = sections.findIndex((item) => item.id === section);
   return (
     <div className="app-shell">
+      <HudFrame version={version} native={isTauri()} />
       <aside className="sidebar">
         <a
           className="brand"
@@ -136,21 +170,20 @@ export default function App() {
             navigate("catalogue");
           }}
         >
-          <span className="brand-mark">H</span>
-          <span>
-            HORUS<small>DESKTOP</small>
-          </span>
+          <span className="logo" data-text="HORUS">HORUS</span>
+          <small>TERMINAL DE VISIONNAGE</small>
         </a>
-        <span className="nav-caption">VOTRE ESPACE CINÉMA</span>
+        <span className="nav-caption">▍ NAVIGATION</span>
         <nav aria-label="Navigation principale">
           {sections.map((item) => (
             <button
               key={item.id}
               className={section === item.id ? "nav-item active" : "nav-item"}
               aria-current={section === item.id ? "page" : undefined}
+              aria-label={item.label}
               onClick={() => navigate(item.id)}
             >
-              <item.icon size={19} />
+              <span className="nav-index" aria-hidden="true">{String(sections.indexOf(item) + 1).padStart(2, "0")}</span>
               <span>{item.label}</span>
               {item.id === "wishlist" && library.wishlist.length > 0 && (
                 <small>{library.wishlist.length}</small>
@@ -158,21 +191,21 @@ export default function App() {
             </button>
           ))}
         </nav>
-        <div className="sidebar-bottom">
-          <span className="status-dot" />{" "}
-          {isTauri() ? "Application de bureau" : "Aperçu navigateur"}
-          <small>Horus · v{version}</small>
-        </div>
+        <dl className="sidebar-bottom">
+          <div>
+            <dt>MODE</dt>
+            <dd>{isTauri() ? "BUREAU" : "APERÇU"}</dd>
+          </div>
+          <div>
+            <dt>FFMPEG</dt>
+            <dd className={runtime?.ffmpeg ? "ok" : "warn"}>{runtime?.ffmpeg ? "PRÊT" : "ABSENT"}</dd>
+          </div>
+        </dl>
       </aside>
       <main>
-        <header className="page-header">
-          <div>
-            <span className="eyebrow">HORUS / VOTRE BIBLIOTHÈQUE</span>
-            <h1>{sections.find((item) => item.id === section)?.label}</h1>
-          </div>
-          <span className="desktop-badge">
-            <Monitor size={16} /> Desktop
-          </span>
+        <header className={leaving ? "page-header is-leaving" : "page-header"}>
+          <span className="eyebrow">HORUS / {String(current + 1).padStart(2, "0")}</span>
+          <Decrypt as="h1" text={sections[current]?.label ?? ""} />
         </header>
         {!isTauri() && (
           <p className="notice">
@@ -248,6 +281,7 @@ export default function App() {
             }
           />
         )}
+        <div key={section} className={leaving ? "hud-stage is-leaving" : "hud-stage"} inert={leaving || undefined}>
         {(section === "catalogue" || section === "anime") && (
           <CatalogueScreen
             {...{
@@ -300,6 +334,14 @@ export default function App() {
             updates={updates}
           />
         )}
+        </div>
+        <ShortcutBar
+          items={[
+            ["1–6", "SECTIONS"],
+            ...(section === "catalogue" || section === "anime" ? [["/", "RECHERCHE"] as [string, string]] : []),
+            ["ÉCHAP", "FERMER"],
+          ]}
+        />
       </main>
       {details && !castTarget && (
         <MediaDetailsDialog

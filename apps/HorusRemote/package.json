@@ -17,6 +17,8 @@
     "release": "release-it"
   },
   "dependencies": {
+    "@expo-google-fonts/orbitron": "^0.4.2",
+    "@expo-google-fonts/share-tech-mono": "^0.4.1",
     "@expo/metro-runtime": "~58.0.17",
     "@horus/core": "workspace:*",
     "@react-native-async-storage/async-storage": "2.2.0",
@@ -24,6 +26,7 @@
     "expo": "~58.0.23",
     "expo-build-properties": "~58.0.12",
     "expo-dev-client": "~58.0.18",
+    "expo-font": "~58.0.12",
     "expo-navigation-bar": "~58.0.4",
     "expo-status-bar": "~58.0.4",
     "expo-video": "~58.0.13",

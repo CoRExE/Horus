@@ -1,5 +1,7 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal } from 'react-native';
+import { HudModal } from './hud/Hud';
+import { HUD, FONT, hudStyles } from './hud/theme';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { LogOut, X } from 'lucide-react-native';
 
 interface DisconnectModalProps {
@@ -11,19 +13,19 @@ interface DisconnectModalProps {
 
 export const DisconnectModal: React.FC<DisconnectModalProps> = ({ visible, deviceName, onClose, onConfirm }) => {
   return (
-    <Modal visible={visible} animationType="fade" transparent={true} onRequestClose={onClose}>
+    <HudModal visible={visible} onRequestClose={onClose} align="fill">
       <View style={styles.overlay}>
         <View style={styles.modalContent}>
           
           <View style={styles.header}>
             <Text style={styles.title}>Déconnexion</Text>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <X color="#F8FAFC" size={24} />
+              <X color={HUD.text} size={24} />
             </TouchableOpacity>
           </View>
 
           <View style={styles.body}>
-            <LogOut color="#EF4444" size={48} style={styles.icon} />
+            <LogOut color={HUD.magenta} size={48} style={styles.icon} />
             <Text style={styles.text}>
               Voulez-vous vous déconnecter de {deviceName ? `l'appareil "${deviceName}"` : 'cet appareil'} ?
             </Text>
@@ -41,26 +43,25 @@ export const DisconnectModal: React.FC<DisconnectModalProps> = ({ visible, devic
 
         </View>
       </View>
-    </Modal>
+    </HudModal>
   );
 };
 
-const styles = StyleSheet.create({
+const styles = hudStyles(() => ({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.8)',
+    backgroundColor: 'transparent',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
   },
   modalContent: {
-    backgroundColor: '#1A1F2E',
-    borderRadius: 24,
+    backgroundColor: HUD.panel,
     padding: 24,
     width: '100%',
     maxWidth: 400,
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.2)', // Bordure légèrement rouge pour l'alerte
+    borderColor: 'rgba(255, 42, 109, 0.2)', // Bordure légèrement rouge pour l'alerte
   },
   header: {
     flexDirection: 'row',
@@ -69,9 +70,9 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   title: {
-    color: '#F8FAFC',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 20,
-    fontWeight: 'bold',
   },
   closeBtn: {
     padding: 4,
@@ -84,13 +85,15 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   text: {
-    color: '#F8FAFC',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 16,
     textAlign: 'center',
     marginBottom: 8,
   },
   subtext: {
-    color: '#94A3B8',
+    color: HUD.textDim,
+    fontFamily: FONT.mono,
     fontSize: 14,
     textAlign: 'center',
   },
@@ -101,27 +104,25 @@ const styles = StyleSheet.create({
   cancelBtn: {
     flex: 1,
     paddingVertical: 14,
-    borderRadius: 12,
     backgroundColor: 'rgba(255, 255, 255, 0.05)',
     alignItems: 'center',
   },
   cancelBtnText: {
-    color: '#F8FAFC',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 16,
-    fontWeight: '600',
   },
   confirmBtn: {
     flex: 1,
     paddingVertical: 14,
-    borderRadius: 12,
-    backgroundColor: 'rgba(239, 68, 68, 0.2)',
+    backgroundColor: 'rgba(255, 42, 109, 0.2)',
     borderWidth: 1,
-    borderColor: '#EF4444',
+    borderColor: HUD.magenta,
     alignItems: 'center',
   },
   confirmBtnText: {
-    color: '#EF4444',
+    color: HUD.magenta,
+    fontFamily: FONT.mono,
     fontSize: 16,
-    fontWeight: 'bold',
   }
-});
+}));

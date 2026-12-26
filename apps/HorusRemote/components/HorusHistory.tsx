@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { HUD, hudStyles, FONT } from './hud/theme';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { formatPlaybackTime } from '@horus/core';
 import type { HistoryItem } from '../store/useUserStore';
@@ -51,11 +52,11 @@ export function HorusHistory({ history, remove, open }: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = hudStyles(() => ({
   container: { width: '100%' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
-  button: { minHeight: 44, padding: 12, justifyContent: 'center', backgroundColor: '#1E293B', borderWidth: 1, borderColor: '#475569', borderRadius: 6 },
-  buttonText: { color: '#E2E8F0', fontSize: 13 },
-  hint: { width: '100%', color: '#94A3B8', fontSize: 13, lineHeight: 20, marginVertical: 12 },
+  button: { minHeight: 44, padding: 12, justifyContent: 'center', backgroundColor: HUD.line, borderWidth: 1, borderColor: HUD.label },
+  buttonText: { color: HUD.text, fontFamily: FONT.mono, fontSize: 13 },
+  hint: { width: '100%', color: HUD.textDim, fontFamily: FONT.mono, fontSize: 13, lineHeight: 20, marginVertical: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-});
+}));

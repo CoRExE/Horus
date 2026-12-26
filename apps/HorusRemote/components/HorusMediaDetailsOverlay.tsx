@@ -1,6 +1,7 @@
-import React from 'react';
-import { View, Text, Image, StyleSheet, Modal, Pressable, TouchableOpacity, ActivityIndicator, ScrollView } from 'react-native';
-import { MotiView } from 'moti';
+import React, { useRef } from 'react';
+import { HudModal } from './hud/Hud';
+import { HUD, FONT, hudStyles, tint } from './hud/theme';
+import { View, Text, Image, StyleSheet, Pressable, TouchableOpacity, ActivityIndicator, ScrollView } from 'react-native';
 import { Bookmark, Check, Download } from 'lucide-react-native';
 import { useUserStore, MediaItem } from '../store/useUserStore';
 import { watchedMediaKey, type CatalogState } from '@horus/core';
@@ -19,17 +20,11 @@ export interface HorusMediaDetailsOverlayProps {
   playbackUnavailable?: boolean;
 }
 
-const COLOR_OVERLAY = 'rgba(11, 15, 25, 0.85)';
-const COLOR_PANEL = '#131A2A';
-const COLOR_BORDER = '#1E293B';
-const COLOR_ACCENT_CYAN = '#00FFFF';
-const COLOR_ACCENT_PURPLE = '#8B5CF6';
-const COLOR_TEXT = '#F8FAFC';
 
 export const HorusMediaDetailsOverlay: React.FC<HorusMediaDetailsOverlayProps> = ({
   visible,
   onClose,
-  media,
+  media: currentMedia,
   onInitStream,
   onDownload,
   isDownloading = false,
@@ -41,40 +36,30 @@ export const HorusMediaDetailsOverlay: React.FC<HorusMediaDetailsOverlayProps> =
   const toggleWishlist = useUserStore((state) => state.toggleWishlist);
   const wishlist = useUserStore((state) => state.wishlist);
 
-  // Sécurité si media est indéfini
+  // App clears the media when closing: the last one stays on screen while
+  // the panel disassembles.
+  const lastMedia = useRef(currentMedia);
+  if (currentMedia) lastMedia.current = currentMedia;
+  const media = currentMedia ?? lastMedia.current;
   if (!media) return null;
 
   const isInWishlist = wishlist.some((item) => watchedMediaKey(item) === watchedMediaKey(media));
 
   return (
-    <Modal
-      visible={visible}
-      transparent={true}
-      animationType="none" // On court-circuite l'animation native
-      onRequestClose={onClose}
-    >
+    <HudModal visible={visible} onRequestClose={onClose} align="fill">
       {/* 1. L'arrière-plan "Defocus" */}
-      <MotiView
+      <View
         style={styles.overlay}
-        from={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ type: 'timing', duration: 150 }}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-      </MotiView>
+      </View>
 
       {/* 2. Le Panel de Détails (Focus) */}
       <View style={styles.centerContainer} pointerEvents="box-none">
 
-        {/* 3. Transition rapide et fluide sur le Panel */}
-        <MotiView
+        {/* 3. Le panneau ; HudModal assure l’assemblage. */}
+        <View
           style={styles.panel}
-          from={{ opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{
-            type: 'timing',
-            duration: 150,
-          }}
         >
           <View style={styles.notchTopLeft} pointerEvents="none" />
           <View style={styles.notchBottomRight} pointerEvents="none" />
@@ -84,7 +69,7 @@ export const HorusMediaDetailsOverlay: React.FC<HorusMediaDetailsOverlayProps> =
               <Image source={{ uri: media.imageUrl }} style={styles.image} />
             ) : (
               <View style={styles.imagePlaceholder}>
-                <Text style={{ color: '#475569', letterSpacing: 2 }}>NO SIGNAL</Text>
+                <Text style={{ color: HUD.label, letterSpacing: 2 }}>NO SIGNAL</Text>
               </View>
             )}
 
@@ -108,7 +93,7 @@ export const HorusMediaDetailsOverlay: React.FC<HorusMediaDetailsOverlayProps> =
                 disabled={isLoading || playbackUnavailable}
               >
                 {isLoading ? (
-                  <ActivityIndicator size="small" color={COLOR_ACCENT_CYAN} />
+                  <ActivityIndicator size="small" color={HUD.cyan} />
                 ) : (
                   <Text style={[styles.actionButtonText, playbackUnavailable && styles.actionButtonTextDisabled]}>
                     {playbackUnavailable ? 'NO SIGNAL' : 'INITIALIZE STREAM'}
@@ -124,9 +109,9 @@ export const HorusMediaDetailsOverlay: React.FC<HorusMediaDetailsOverlayProps> =
                   disabled={isLoading || isDownloading || isDownloaded}
                 >
                   {isDownloaded ? (
-                    <Check color="#10B981" size={23} />
+                    <Check color={HUD.green} size={23} />
                   ) : (
-                    <Download color={COLOR_ACCENT_CYAN} size={23} />
+                    <Download color={HUD.cyan} size={23} />
                   )}
                 </TouchableOpacity>
               )}
@@ -140,23 +125,23 @@ export const HorusMediaDetailsOverlay: React.FC<HorusMediaDetailsOverlayProps> =
                 onPress={() => toggleWishlist(media)}
               >
                 <Bookmark
-                  color={isInWishlist ? COLOR_ACCENT_PURPLE : COLOR_ACCENT_CYAN}
-                  fill={isInWishlist ? COLOR_ACCENT_PURPLE : 'transparent'}
+                  color={isInWishlist ? HUD.cyan : HUD.cyan}
+                  fill={isInWishlist ? HUD.cyan : 'transparent'}
                   size={24}
                 />
               </TouchableOpacity>
             </View>
           </ScrollView>
-        </MotiView>
+        </View>
       </View>
-    </Modal>
+    </HudModal>
   );
 };
 
-const styles = StyleSheet.create({
+const styles = hudStyles(() => ({
   overlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: COLOR_OVERLAY,
+    backgroundColor: 'transparent',
   },
   centerContainer: {
     ...StyleSheet.absoluteFill,
@@ -169,9 +154,9 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     maxHeight: '92%',
-    backgroundColor: COLOR_PANEL,
+    backgroundColor: HUD.panel,
     borderWidth: 1,
-    borderColor: COLOR_BORDER,
+    borderColor: HUD.line,
     position: 'relative',
   },
   scroll: {
@@ -183,17 +168,18 @@ const styles = StyleSheet.create({
   },
   unavailable: {
     alignSelf: 'stretch',
-    color: '#94A3B8',
+    color: HUD.textDim,
+    fontFamily: FONT.mono,
     fontSize: 12,
     letterSpacing: 0.5,
     lineHeight: 18,
     borderWidth: 1,
-    borderColor: COLOR_BORDER,
+    borderColor: HUD.line,
     padding: 12,
     marginBottom: 16,
   },
   actionButtonTextDisabled: {
-    color: '#64748B',
+    color: HUD.label,
   },
   notchTopLeft: {
     position: 'absolute',
@@ -203,7 +189,7 @@ const styles = StyleSheet.create({
     height: 25,
     borderTopWidth: 2,
     borderLeftWidth: 2,
-    borderColor: COLOR_ACCENT_CYAN,
+    borderColor: HUD.cyan,
     zIndex: 20,
   },
   notchBottomRight: {
@@ -214,7 +200,7 @@ const styles = StyleSheet.create({
     height: 25,
     borderBottomWidth: 2,
     borderRightWidth: 2,
-    borderColor: COLOR_ACCENT_CYAN,
+    borderColor: HUD.cyan,
     zIndex: 20,
   },
   image: {
@@ -222,23 +208,23 @@ const styles = StyleSheet.create({
     height: 330,
     resizeMode: 'cover',
     marginBottom: 20,
-    borderColor: COLOR_BORDER,
+    borderColor: HUD.line,
     borderWidth: 1,
   },
   imagePlaceholder: {
     width: 220,
     height: 330,
-    backgroundColor: '#1E293B',
+    backgroundColor: HUD.line,
     marginBottom: 20,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: COLOR_BORDER,
+    borderColor: HUD.line,
   },
   title: {
-    color: COLOR_TEXT,
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 22,
-    fontWeight: 'bold',
     textAlign: 'center',
     letterSpacing: 0.5,
     marginBottom: 20,
@@ -251,26 +237,26 @@ const styles = StyleSheet.create({
   },
   actionButton: {
     flex: 1,
-    backgroundColor: 'rgba(139, 92, 246, 0.1)',
+    backgroundColor: tint(0.1),
     borderWidth: 1,
-    borderColor: COLOR_ACCENT_PURPLE,
+    borderColor: HUD.cyan,
     paddingVertical: 16,
     paddingHorizontal: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
   actionButtonText: {
-    color: COLOR_ACCENT_PURPLE,
+    color: HUD.cyan,
+    fontFamily: FONT.mono,
     fontSize: 14,
-    fontWeight: 'bold',
     letterSpacing: 2,
   },
   wishlistButton: {
     width: 52,
     height: 52,
     borderWidth: 1,
-    borderColor: COLOR_ACCENT_CYAN,
-    backgroundColor: 'rgba(0, 255, 255, 0.05)',
+    borderColor: HUD.cyan,
+    backgroundColor: tint(0.05),
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -278,13 +264,13 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderWidth: 1,
-    borderColor: COLOR_ACCENT_CYAN,
-    backgroundColor: 'rgba(0, 255, 255, 0.05)',
+    borderColor: HUD.cyan,
+    backgroundColor: tint(0.05),
     justifyContent: 'center',
     alignItems: 'center',
   },
   wishlistButtonActive: {
-    borderColor: COLOR_ACCENT_PURPLE,
-    backgroundColor: 'rgba(139, 92, 246, 0.1)',
+    borderColor: HUD.cyan,
+    backgroundColor: tint(0.1),
   },
-});
+}));

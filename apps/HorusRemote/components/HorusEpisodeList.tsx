@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Modal, Pressable, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
-import { MotiView } from 'moti';
+import { HudModal } from './hud/Hud';
+import { HUD, FONT, hudStyles, tint } from './hud/theme';
+import { View, Text, StyleSheet, Pressable, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { Episode } from '@horus/core';
 import { Check, Download } from 'lucide-react-native';
 
@@ -22,10 +23,6 @@ export interface HorusEpisodeListProps {
 }
 
 const COLOR_OVERLAY = 'rgba(11, 15, 25, 0.75)';
-const COLOR_PANEL = '#131A2A';
-const COLOR_ACCENT_CYAN = '#00FFFF';
-const COLOR_ACCENT_PURPLE = '#8B5CF6';
-const COLOR_TEXT = '#F8FAFC';
 
 export const HorusEpisodeList: React.FC<HorusEpisodeListProps> = ({
   visible,
@@ -52,12 +49,7 @@ export const HorusEpisodeList: React.FC<HorusEpisodeListProps> = ({
   const toggleEpisode = (episode: Episode) => setSelected(current => current.includes(episode.id)
     ? current.filter(id => id !== episode.id) : [...current, episode.id]);
   return (
-    <Modal
-      visible={visible}
-      transparent={true}
-      animationType="slide"
-      onRequestClose={onClose}
-    >
+    <HudModal visible={visible} onRequestClose={onClose} align="fill">
       <View style={styles.container}>
         {/* Arrière-plan touchable pour fermer */}
         <Pressable style={styles.overlay} onPress={onClose} />
@@ -145,16 +137,8 @@ export const HorusEpisodeList: React.FC<HorusEpisodeListProps> = ({
                 }
 
                 return (
-                  <MotiView
+                  <View
                     key={ep.id + idx}
-                    from={{ opacity: 0, translateX: -20 }}
-                    animate={{ opacity: 1, translateX: 0 }}
-                    transition={{
-                      type: 'spring',
-                      damping: 15,
-                      stiffness: 100,
-                      delay: Math.min(idx * 50, 1000) // Effet d'apparition en cascade rapide
-                    }}
                   >
                     <View style={styles.episodeCard}>
                       <TouchableOpacity
@@ -180,7 +164,7 @@ export const HorusEpisodeList: React.FC<HorusEpisodeListProps> = ({
                           {selecting ? (
                             <Text style={styles.playIconText}>{selected.includes(ep.id) ? '☑' : '☐'}</Text>
                           ) : isExtracting ? (
-                            <ActivityIndicator size="small" color={COLOR_ACCENT_PURPLE} />
+                            <ActivityIndicator size="small" color={HUD.cyan} />
                           ) : (
                             <Text style={styles.playIconText}>▶</Text>
                           )}
@@ -193,22 +177,22 @@ export const HorusEpisodeList: React.FC<HorusEpisodeListProps> = ({
                           disabled={Boolean(downloadingEpisodeId) || downloadedEpisodeIds.includes(ep.id)}
                         >
                           {downloadingEpisodeId === ep.id ? (
-                            <ActivityIndicator size="small" color={COLOR_ACCENT_CYAN} />
+                            <ActivityIndicator size="small" color={HUD.cyan} />
                           ) : downloadedEpisodeIds.includes(ep.id) ? (
-                            <Check color="#10B981" size={20} />
+                            <Check color={HUD.green} size={20} />
                           ) : (
-                            <Download color={COLOR_ACCENT_CYAN} size={20} />
+                            <Download color={HUD.cyan} size={20} />
                           )}
                         </TouchableOpacity>
                       )}
                     </View>
-                  </MotiView>
+                  </View>
                 );
               })}
 
               {isLoading && (
                 <View style={styles.emptyContainer}>
-                  <ActivityIndicator size="large" color={COLOR_ACCENT_CYAN} />
+                  <ActivityIndicator size="large" color={HUD.cyan} />
                   <Text style={styles.emptyText}>LOADING DATABANK…</Text>
                 </View>
               )}
@@ -222,31 +206,31 @@ export const HorusEpisodeList: React.FC<HorusEpisodeListProps> = ({
           </View>
         </View>
       </View>
-    </Modal>
+    </HudModal>
   );
 };
 
-const styles = StyleSheet.create({
+const styles = hudStyles(() => ({
   batchControls: { gap: 6, marginBottom: 8 },
   batchRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  batchButton: { borderWidth: 1, borderColor: '#475569', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 6 },
-  batchText: { color: '#F8FAFC', fontSize: 13 },
-  batchHint: { color: '#94A3B8', fontSize: 11 },
+  batchButton: { borderWidth: 1, borderColor: HUD.label, paddingHorizontal: 12, paddingVertical: 8 },
+  batchText: { color: HUD.text, fontFamily: FONT.mono, fontSize: 13 },
+  batchHint: { color: HUD.textDim, fontFamily: FONT.mono, fontSize: 11 },
   container: {
     flex: 1,
     justifyContent: 'flex-end',
   },
   overlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: COLOR_OVERLAY,
+    backgroundColor: 'transparent',
   },
   bottomSheet: {
     height: '75%',
-    backgroundColor: COLOR_PANEL,
+    backgroundColor: HUD.panel,
     borderTopWidth: 2,
-    borderColor: COLOR_ACCENT_CYAN,
+    borderColor: HUD.cyan,
     position: 'relative',
-    shadowColor: COLOR_ACCENT_CYAN,
+    shadowColor: HUD.cyan,
     shadowOffset: { width: 0, height: -5 },
     shadowOpacity: 0.15,
     shadowRadius: 10,
@@ -265,7 +249,7 @@ const styles = StyleSheet.create({
      height: 15,
      borderTopWidth: 3,
      borderLeftWidth: 3,
-     borderColor: COLOR_ACCENT_PURPLE,
+     borderColor: HUD.cyan,
      zIndex: 20,
   },
   notchTopRight: {
@@ -276,7 +260,7 @@ const styles = StyleSheet.create({
      height: 15,
      borderTopWidth: 3,
      borderRightWidth: 3,
-     borderColor: COLOR_ACCENT_PURPLE,
+     borderColor: HUD.cyan,
      zIndex: 20,
   },
   // --- Header ---
@@ -293,32 +277,32 @@ const styles = StyleSheet.create({
   statusDot: {
       width: 8,
       height: 8,
-      backgroundColor: COLOR_ACCENT_CYAN,
+      backgroundColor: HUD.cyan,
       marginRight: 10,
-      shadowColor: COLOR_ACCENT_CYAN,
+      shadowColor: HUD.cyan,
       shadowOpacity: 0.8,
       shadowRadius: 4,
       shadowOffset: { width: 0, height: 0 },
   },
   title: {
-    color: COLOR_TEXT,
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 18,
-    fontWeight: 'bold',
     letterSpacing: 2,
   },
   closeBtn: {
     width: 36,
     height: 36,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: HUD.line,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#0B0F19',
+    backgroundColor: HUD.bg,
   },
   closeBtnText: {
-    color: '#94A3B8',
+    color: HUD.textDim,
+    fontFamily: FONT.mono,
     fontSize: 16,
-    fontWeight: 'bold',
   },
   // --- Saisons ---
   seasonsContainer: {
@@ -327,23 +311,23 @@ const styles = StyleSheet.create({
   seasonTab: {
     paddingVertical: 10,
     paddingHorizontal: 16,
-    backgroundColor: '#0B0F19',
+    backgroundColor: HUD.bg,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: HUD.line,
     marginRight: 12,
   },
   seasonTabActive: {
-    borderColor: COLOR_ACCENT_CYAN,
-    backgroundColor: 'rgba(0, 255, 255, 0.05)',
+    borderColor: HUD.cyan,
+    backgroundColor: tint(0.05),
   },
   seasonTabText: {
-    color: '#475569',
+    color: HUD.label,
+    fontFamily: FONT.mono,
     fontSize: 12,
-    fontWeight: 'bold',
     letterSpacing: 1,
   },
   seasonTabTextActive: {
-    color: COLOR_ACCENT_CYAN,
+    color: HUD.cyan,
   },
   // --- Episodes ---
   episodesList: {
@@ -352,9 +336,9 @@ const styles = StyleSheet.create({
   episodeCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0B0F19',
+    backgroundColor: HUD.bg,
     borderLeftWidth: 2,
-    borderColor: COLOR_ACCENT_PURPLE,
+    borderColor: HUD.cyan,
     marginBottom: 12,
     padding: 8,
   },
@@ -365,15 +349,15 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   episodeIndexBox: {
-    backgroundColor: 'rgba(139, 92, 246, 0.1)',
+    backgroundColor: tint(0.1),
     paddingHorizontal: 8,
     paddingVertical: 4,
     marginRight: 12,
   },
   episodeIndexText: {
-    color: COLOR_ACCENT_PURPLE,
+    color: HUD.cyan,
+    fontFamily: FONT.mono,
     fontSize: 10,
-    fontWeight: 'bold',
     letterSpacing: 1,
   },
   episodeInfo: {
@@ -381,9 +365,9 @@ const styles = StyleSheet.create({
     paddingRight: 10,
   },
   episodeTitle: {
-    color: '#F8FAFC',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 14,
-    fontWeight: '600',
   },
   playAction: {
     width: 36,
@@ -392,7 +376,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   playIconText: {
-    color: COLOR_ACCENT_CYAN,
+    color: HUD.cyan,
+    fontFamily: FONT.mono,
     fontSize: 14,
   },
   downloadAction: {
@@ -401,15 +386,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderLeftWidth: 1,
-    borderLeftColor: '#1E293B',
+    borderLeftColor: HUD.line,
   },
   emptyContainer: {
     marginTop: 40,
     alignItems: 'center',
   },
   emptyText: {
-    color: '#475569',
+    color: HUD.label,
     letterSpacing: 2,
-    fontWeight: 'bold',
+    fontFamily: FONT.mono,
   }
-});
+}));

@@ -2,7 +2,10 @@
   "expo": {
     "name": "HorusRemote",
     "slug": "HorusRemote",
-    "platforms": ["android", "web"],
+    "platforms": [
+      "android",
+      "web"
+    ],
     "scheme": "horusremote",
     "version": "1.4.16",
     "orientation": "portrait",
@@ -60,7 +63,8 @@
           }
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-font"
     ]
   }
 }

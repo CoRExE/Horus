@@ -3,6 +3,7 @@ import { testAnimeSamaLanguages } from './anime-sama';
 import { testVidzyMediaTypes } from './vidzy';
 import { testMoviez } from './moviez';
 import { testCatalogDetails } from './catalog';
+import { testAccent } from './accent';
 import {
   formatRemoteMediaTitle,
   formatDlnaTime,
@@ -370,7 +371,7 @@ assert.equal(
   'HLS is preferred: it carries the separate audio tracks'
 );
 
-testAnimeSamaLanguages().then(testVidzyMediaTypes).then(testMoviez).then(testCatalogDetails).then(() => {
+testAnimeSamaLanguages().then(testVidzyMediaTypes).then(testMoviez).then(testCatalogDetails).then(testAccent).then(() => {
   console.log('Core unit tests passed (including Anime-sama languages, Vidzy media types and Moviez).');
 }).catch(error => {
   console.error(error);

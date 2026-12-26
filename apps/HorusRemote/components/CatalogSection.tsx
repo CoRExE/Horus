@@ -1,4 +1,5 @@
 import React from 'react';
+import { HUD, hudStyles, tint, FONT } from './hud/theme';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   formatCatalogDate,
@@ -8,11 +9,6 @@ import {
   type CatalogState,
 } from '@horus/core';
 
-const COLOR_ACCENT_CYAN = '#00FFFF';
-const COLOR_BORDER = '#1E293B';
-const COLOR_TEXT = '#F8FAFC';
-const COLOR_MUTED = '#94A3B8';
-const COLOR_LABEL = '#64748B';
 
 const join = (values: string[]) => (values.length ? values.join(', ') : undefined);
 const certification = (value?: string) =>
@@ -47,7 +43,7 @@ export function CatalogSection({ catalog }: { catalog: CatalogState }) {
   if (catalog.status === 'loading') {
     return (
       <View style={styles.status}>
-        <ActivityIndicator size="small" color={COLOR_ACCENT_CYAN} />
+        <ActivityIndicator size="small" color={HUD.cyan} />
         <Text style={styles.statusText}>CHARGEMENT DE LA FICHE TMDB</Text>
       </View>
     );
@@ -138,42 +134,42 @@ export function CatalogSection({ catalog }: { catalog: CatalogState }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = hudStyles(() => ({
   container: { alignSelf: 'stretch', marginBottom: 20 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 20 },
-  statusText: { color: COLOR_LABEL, fontSize: 11, letterSpacing: 1.5, marginBottom: 16, textAlign: 'center' },
-  error: { color: '#F87171', letterSpacing: 0.5 },
-  original: { color: COLOR_LABEL, fontSize: 11, letterSpacing: 1.5, textAlign: 'center', marginBottom: 6 },
-  tagline: { color: COLOR_MUTED, fontStyle: 'italic', textAlign: 'center', marginBottom: 8 },
-  meta: { color: COLOR_MUTED, fontSize: 12, textAlign: 'center', letterSpacing: 0.5 },
-  rating: { color: COLOR_ACCENT_CYAN, fontWeight: 'bold', textAlign: 'center', marginTop: 6 },
-  ratingCount: { color: COLOR_LABEL, fontWeight: 'normal', fontSize: 11 },
+  statusText: { color: HUD.label, fontFamily: FONT.mono, fontSize: 11, letterSpacing: 1.5, marginBottom: 16, textAlign: 'center' },
+  error: { color: HUD.magenta, letterSpacing: 0.5 },
+  original: { color: HUD.label, fontFamily: FONT.mono, fontSize: 11, letterSpacing: 1.5, textAlign: 'center', marginBottom: 6 },
+  tagline: { color: HUD.textDim, fontStyle: 'italic', textAlign: 'center', marginBottom: 8 },
+  meta: { color: HUD.textDim, fontFamily: FONT.mono, fontSize: 12, textAlign: 'center', letterSpacing: 0.5 },
+  rating: { color: HUD.cyan, fontFamily: FONT.mono, textAlign: 'center', marginTop: 6 },
+  ratingCount: { color: HUD.label, fontFamily: FONT.mono, fontSize: 11 },
   genres: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 14 },
   genre: {
-    color: COLOR_ACCENT_CYAN, fontSize: 10, letterSpacing: 1.5,
-    borderWidth: 1, borderColor: 'rgba(0, 255, 255, 0.3)', paddingHorizontal: 8, paddingVertical: 4,
+    color: HUD.cyan, fontFamily: FONT.mono, fontSize: 10, letterSpacing: 1.5,
+    borderWidth: 1, borderColor: tint(0.3), paddingHorizontal: 8, paddingVertical: 4,
   },
-  overview: { color: COLOR_TEXT, fontSize: 14, lineHeight: 21, marginTop: 16 },
-  facts: { marginTop: 16, borderTopWidth: 1, borderColor: COLOR_BORDER },
+  overview: { color: HUD.text, fontFamily: FONT.mono, fontSize: 14, lineHeight: 21, marginTop: 16 },
+  facts: { marginTop: 16, borderTopWidth: 1, borderColor: HUD.line },
   fact: {
     flexDirection: 'row', justifyContent: 'space-between', gap: 16,
-    paddingVertical: 8, borderBottomWidth: 1, borderColor: COLOR_BORDER,
+    paddingVertical: 8, borderBottomWidth: 1, borderColor: HUD.line,
   },
-  label: { color: COLOR_LABEL, fontSize: 10, letterSpacing: 1.5, paddingTop: 2 },
-  value: { color: COLOR_TEXT, fontSize: 13, flexShrink: 1, textAlign: 'right' },
-  heading: { color: COLOR_LABEL, fontSize: 11, letterSpacing: 2, marginTop: 20, marginBottom: 10 },
+  label: { color: HUD.label, fontFamily: FONT.mono, fontSize: 10, letterSpacing: 1.5, paddingTop: 2 },
+  value: { color: HUD.text, fontFamily: FONT.mono, fontSize: 13, flexShrink: 1, textAlign: 'right' },
+  heading: { color: HUD.label, fontFamily: FONT.mono, fontSize: 11, letterSpacing: 2, marginTop: 20, marginBottom: 10 },
   cast: { gap: 10 },
   person: { width: 78 },
-  photo: { width: 78, height: 104, borderWidth: 1, borderColor: COLOR_BORDER, backgroundColor: '#0B0F19' },
+  photo: { width: 78, height: 104, borderWidth: 1, borderColor: HUD.line, backgroundColor: HUD.bg },
   initials: { justifyContent: 'center', alignItems: 'center' },
-  initialsText: { color: COLOR_LABEL, fontWeight: 'bold', letterSpacing: 1 },
-  personName: { color: COLOR_TEXT, fontSize: 11, fontWeight: 'bold', marginTop: 5 },
-  character: { color: COLOR_LABEL, fontSize: 10, marginTop: 2 },
-  seasons: { borderWidth: 1, borderColor: COLOR_BORDER },
+  initialsText: { color: HUD.label, fontFamily: FONT.mono, letterSpacing: 1 },
+  personName: { color: HUD.text, fontFamily: FONT.mono, fontSize: 11, marginTop: 5 },
+  character: { color: HUD.label, fontFamily: FONT.mono, fontSize: 10, marginTop: 2 },
+  seasons: { borderWidth: 1, borderColor: HUD.line },
   season: {
     flexDirection: 'row', justifyContent: 'space-between',
-    paddingVertical: 8, paddingHorizontal: 10, borderBottomWidth: 1, borderColor: COLOR_BORDER,
+    paddingVertical: 8, paddingHorizontal: 10, borderBottomWidth: 1, borderColor: HUD.line,
   },
-  seasonName: { color: COLOR_TEXT, fontSize: 13 },
-  seasonInfo: { color: COLOR_LABEL, fontSize: 12 },
-});
+  seasonName: { color: HUD.text, fontFamily: FONT.mono, fontSize: 13 },
+  seasonInfo: { color: HUD.label, fontFamily: FONT.mono, fontSize: 12 },
+}));
