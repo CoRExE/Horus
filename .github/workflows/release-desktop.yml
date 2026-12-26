@@ -107,10 +107,11 @@ jobs:
           bash scripts/release/build-ffmpeg.sh 2>&1 | tee .ci-logs/ffmpeg.log
       - name: Tester le moteur média avec FFmpeg embarqué
         run: |
-          brew list ffmpeg || brew install ffmpeg
-          pnpm --filter horus-desktop test:fixtures
+          # No Homebrew FFmpeg: it has no Intel bottle and builds from source for hours.
+          # The embedded binary also generates the fixtures (MPEG-4, no libx264).
           mkdir -p "$RUNNER_TEMP/horus-bin"
           cp "apps/HorusDesktop/src-tauri/binaries/ffmpeg-$TARGET" "$RUNNER_TEMP/horus-bin/ffmpeg"
+          PATH="$RUNNER_TEMP/horus-bin:$PATH" pnpm --filter horus-desktop test:fixtures
           PATH="$RUNNER_TEMP/horus-bin:$PATH" pnpm --filter horus-desktop exec cargo test --manifest-path src-tauri/Cargo.toml --locked media_integration -- --ignored 2>&1 | tee .ci-logs/media.log
       - name: Construire et signer le DMG pour usage personnel
         run: pnpm --filter horus-desktop exec tauri build --config src-tauri/tauri.release.conf.json --target "$TARGET" --bundles dmg -- --locked 2>&1 | tee .ci-logs/bundle.log
