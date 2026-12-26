@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import { HUD, FONT, hudStyles } from './hud/theme';
 import { View, StyleSheet, TextInput, TextInputProps, TouchableOpacity, Text, Platform } from 'react-native';
-import { MotiText, MotiView } from 'moti';
+import { HudLogo } from './hud/Hud';
 import { HorusKeyboard } from './HorusKeyboard';
 import { Search, Cast, Power, Settings } from 'lucide-react-native';
 
@@ -27,11 +28,11 @@ export const HorusHeader: React.FC<HorusHeaderProps> = ({
   const [isFocused, setIsFocused] = useState(false);
 
   // --- Palette de Couleurs Strictes ---
-  const COLOR_BG = '#0B0F19';
-  const COLOR_ACCENT = '#00FFFF'; // Bordures cyber et focus
-  const COLOR_FOCUS = '#8B5CF6';  // Surlignage (utilisé pour la couleur du curseur / selection)
-  const COLOR_TEXT_MAIN = '#F8FAFC';
-  const COLOR_TEXT_DIM = '#475569'; // Placeholder
+  const COLOR_BG = HUD.bg;
+  const COLOR_ACCENT = HUD.cyan; // Bordures cyber et focus
+  const COLOR_FOCUS = HUD.cyan;  // Surlignage (utilisé pour la couleur du curseur / selection)
+  const COLOR_TEXT_MAIN = HUD.text;
+  const COLOR_TEXT_DIM = HUD.label; // Placeholder
 
   // La couleur active change en fonction du state
   const currentBorderColor = isFocused ? COLOR_ACCENT : COLOR_TEXT_DIM;
@@ -42,30 +43,10 @@ export const HorusHeader: React.FC<HorusHeaderProps> = ({
       {/* 1. Titre Glitch et Statut Système */}
       <View style={styles.titleContainer}>
         
-        {/* Calque de Glitch Cyberspatial (Aberration) */}
-        <MotiText
-          style={[styles.title, styles.titleGlitch]}
-          animate={{
-            translateX: [0, -3, 5, -2, 0, 0, 0, 0, 0, 0, 0],
-            opacity: [0, 0.6, 0, 0.4, 0, 0, 0, 0, 0, 0, 0],
-          }}
-          transition={{ loop: true, type: 'timing', duration: 4000 }} // De longues pauses entre les glitchs
-        >
-          {title}
-        </MotiText>
-        
-        {/* Titre Principal Instable */}
-        <MotiText
-          style={styles.title}
-          animate={{
-             translateX: [0, 2, -1, 0, 0, 0, -2, 0, 0, 0, 0],
-             skewX: ['0deg', '0deg', '-5deg', '0deg', '0deg', '0deg', '3deg', '0deg', '0deg', '0deg', '0deg'],
-             opacity: [1, 1, 0.8, 1, 1, 1, 0.6, 1, 1, 1, 1],
-          }}
-          transition={{ loop: true, type: 'timing', duration: 3500 }}
-        >
-          {title}
-        </MotiText>
+        <View>
+          <HudLogo text={title} size={26} />
+          <Text style={styles.subtitle}>TÉLÉCOMMANDE DE VISIONNAGE</Text>
+        </View>
 
         {/* Actions à droite (Cast + Statut Système) */}
         <View style={styles.rightActions}>
@@ -88,19 +69,16 @@ export const HorusHeader: React.FC<HorusHeaderProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Quitter Horus proprement"
               >
-                <Power color="#FB7185" size={23} />
+                <Power color={HUD.magenta} size={23} />
               </TouchableOpacity>
             )}
           </View>
-          {/* Indicateur d'état système animé (Pulsation lente) */}
-          <MotiView 
-            style={styles.systemStatus}
-            animate={{ opacity: [0.4, 1, 0.4] }}
-            transition={{ loop: true, type: 'timing', duration: 2000 }}
-          >
-            <View style={styles.statusDot} />
-            <MotiText style={styles.statusText}>SYS.ONLINE</MotiText>
-          </MotiView>
+          <View style={styles.systemStatus}>
+            <View style={[styles.statusDot, isCasting && { backgroundColor: HUD.green }]} />
+            <Text style={[styles.statusText, isCasting && { color: HUD.green }]}>
+              {isCasting ? 'DIFFUSION ACTIVE' : 'SYSTÈME OPÉRATIONNEL'}
+            </Text>
+          </View>
         </View>
       </View>
 
@@ -110,10 +88,9 @@ export const HorusHeader: React.FC<HorusHeaderProps> = ({
           style={[
             styles.searchContainer, 
             { 
-              borderBottomColor: currentBorderColor,
-              borderLeftColor: currentBorderColor,
+              borderColor: isFocused ? HUD.cyan : HUD.line,
               // Applique un très léger fond tinté si actif
-              backgroundColor: isFocused ? 'rgba(0, 255, 255, 0.03)' : 'rgba(71, 85, 105, 0.05)'
+              backgroundColor: isFocused ? HUD.cyanWash : 'rgba(6, 14, 20, 0.7)'
             }
           ]}
         >
@@ -123,7 +100,7 @@ export const HorusHeader: React.FC<HorusHeaderProps> = ({
             <TouchableOpacity style={[styles.input, { justifyContent: 'center' }]} accessibilityRole="button"
               accessibilityLabel={`Recherche${inputProps.value ? ` : ${inputProps.value}` : ''}`}
               onPress={() => setIsFocused(true)}>
-              <Text style={{ color: inputProps.value ? COLOR_TEXT_MAIN : COLOR_TEXT_DIM, fontSize: 16 }} numberOfLines={1}>
+              <Text style={{ color: inputProps.value ? COLOR_TEXT_MAIN : COLOR_TEXT_DIM, fontFamily: FONT.mono, fontSize: 16 }} numberOfLines={1}>
                 {inputProps.value || 'Rechercher un titre…'}
               </Text>
             </TouchableOpacity>
@@ -132,7 +109,7 @@ export const HorusHeader: React.FC<HorusHeaderProps> = ({
               onSubmit={() => onSearch?.()} />
           </> : <TextInput
             style={styles.input}
-            placeholder="Trace Media Stream..."
+            placeholder="Rechercher un titre…"
             placeholderTextColor={COLOR_TEXT_DIM}
             selectionColor={COLOR_FOCUS} // Couleur de surlignage/curseur native
             onFocus={(e) => {
@@ -157,12 +134,12 @@ export const HorusHeader: React.FC<HorusHeaderProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const styles = hudStyles(() => ({
   container: {
     paddingHorizontal: 20,
     paddingTop: 10,
     paddingBottom: 25,
-    backgroundColor: '#0B0F19',
+    backgroundColor: HUD.bg,
   },
   // --- TITRE ---
   titleContainer: {
@@ -172,21 +149,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-end', // Aligner le texte SYS.ONLINE avec le bas du titre
   },
-  title: {
-    color: '#F8FAFC',
-    fontSize: 44,
-    fontWeight: '900',
-    letterSpacing: 10, // Rendu imposant
-    textShadowColor: 'rgba(0, 255, 255, 0.4)',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 15,
-  },
-  titleGlitch: {
-    position: 'absolute',
-    color: '#00FFFF', // Aberration cyan
-    opacity: 0,
-    zIndex: -1, // Derrière le texte principal
-    textShadowRadius: 0,
+  subtitle: {
+    marginTop: 6,
+    color: HUD.label,
+    fontFamily: FONT.mono,
+    fontSize: 9,
+    letterSpacing: 2.4,
   },
   rightActions: {
     alignItems: 'flex-end',
@@ -210,17 +178,13 @@ const styles = StyleSheet.create({
   statusDot: {
     width: 6,
     height: 6,
-    backgroundColor: '#00FFFF',
+    backgroundColor: HUD.cyan,
     marginRight: 6,
-    shadowColor: '#00FFFF',
-    shadowOpacity: 1,
-    shadowRadius: 5,
-    shadowOffset: { width: 0, height: 0 },
   },
   statusText: {
-    color: '#00FFFF',
+    color: HUD.cyan,
+    fontFamily: FONT.mono,
     fontSize: 10,
-    fontWeight: 'bold',
     letterSpacing: 2,
     opacity: 0.8,
   },
@@ -228,9 +192,8 @@ const styles = StyleSheet.create({
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderBottomWidth: 2,
-    borderLeftWidth: 2,
-    height: 55,
+    borderWidth: 1,
+    height: 52,
     paddingHorizontal: 15,
     position: 'relative',
     // Aucun border radius classique, pour l'aspect angulaire "Tech"
@@ -240,9 +203,9 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    color: '#F8FAFC',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 16,
-    fontWeight: '500',
     height: '100%',
     letterSpacing: 0.5,
   },
@@ -268,4 +231,4 @@ const styles = StyleSheet.create({
      width: 2,
      height: 12,
   }
-});
+}));

@@ -24,6 +24,8 @@
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --locked"
   },
   "dependencies": {
+    "@fontsource/orbitron": "^5.3.1",
+    "@fontsource/share-tech-mono": "^5.3.1",
     "@horus/core": "workspace:*",
     "@tauri-apps/api": "^2.11.0",
     "axios": "^1.6.8",

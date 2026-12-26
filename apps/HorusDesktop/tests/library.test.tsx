@@ -66,6 +66,8 @@ test("le format version 1 existant reste lisible et les suppressions sont persis
     JSON.parse(localStorage.getItem("horus-desktop-library")!).state,
   ).toEqual({
     apiUrl: "https://existing.invalid",
+    // Older files have no accent: the default one is kept.
+    accent: "#19f3ff",
     wishlist: [],
     history: [],
     watchedMedia: {},

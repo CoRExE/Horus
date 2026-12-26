@@ -73,27 +73,24 @@ export function CatalogueScreen({
         </p>
       )}
       {!searched && (
-        <section className="welcome">
-          <div className="eyebrow">
-            {section === "anime" ? "ANIMESAMA" : "FILMS & SÉRIES"}
-          </div>
-          <h2>
-            Vos histoires.
-            <br />
-            <em>Sur grand écran.</em>
-          </h2>
-          <p>
-            Retrouvez un titre, choisissez votre épisode et installez-vous. Sur
-            votre ordinateur ou votre téléviseur.
-          </p>
-          <div className="welcome-line">
-            <span />
-            <span>UNE AUTRE FAÇON DE REGARDER</span>
-          </div>
-          <div className="orbit" aria-hidden="true">
-            <div />
-            <span>H</span>
-          </div>
+        <section className="welcome panel">
+          <span className="panel-title">
+            ▍ {section === "anime" ? "ANIMESAMA" : "CATALOGUE TMDB"}
+          </span>
+          <dl>
+            <div>
+              <dt>SOURCE</dt>
+              <dd>{section === "anime" ? "ANIME-SAMA" : "TMDB VIA HORUSAPI"}</dd>
+            </div>
+            <div>
+              <dt>{section === "anime" ? "CONTENU" : "FICHES"}</dt>
+              <dd>{section === "anime" ? "ÉPISODES ET LECTURE" : "SYNOPSIS, DISTRIBUTION, SAISONS"}</dd>
+            </div>
+            <div>
+              <dt>ÉTAT</dt>
+              <dd className="ok">EN ATTENTE DE REQUÊTE</dd>
+            </div>
+          </dl>
         </section>
       )}
       {searching && (

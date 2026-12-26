@@ -456,9 +456,13 @@ export function Player({
         </div>
       )}
       {!playback.device && (
-        <p className="player-shortcuts muted">
-          Espace / K : lecture ou pause · ← / → : 10 s · ↑ / ↓ : volume · M :
-          muet · F : plein écran · Échap : quitter le plein écran
+        <p className="player-shortcuts">
+          <span><kbd>ESPACE</kbd> LECTURE</span>
+          <span><kbd>← →</kbd> ±10 S</span>
+          <span><kbd>↑ ↓</kbd> VOLUME</span>
+          <span><kbd>M</kbd> MUET</span>
+          <span><kbd>F</kbd> PLEIN ÉCRAN</span>
+          <span><kbd>ÉCHAP</kbd> QUITTER</span>
         </p>
       )}
       {awakeWarning && (

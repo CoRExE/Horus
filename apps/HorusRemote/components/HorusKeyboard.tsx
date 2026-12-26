@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { HudModal } from './hud/Hud';
+import { HUD, hudStyles, FONT } from './hud/theme';
+import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { editKeyboardText } from '../services/keyboardEditing';
 import { hideAndroidNavigation } from '../services/immersiveNavigation';
@@ -28,8 +30,7 @@ export function HorusKeyboard({ visible, value, onChange, onClose, onSubmit, tit
   );
   const rows = symbols ? ['1234567890', "-_:;!?.,'/", '@#&+()[]%='] : ['azertyuiop', 'qsdfghjklm', 'wxcvbn'];
   const characters = Array.from(value);
-  return <Modal visible={visible} transparent animationType="slide" onRequestClose={close}
-    onShow={hideAndroidNavigation} onDismiss={hideAndroidNavigation} statusBarTranslucent navigationBarTranslucent>
+  return <HudModal visible={visible} onRequestClose={close} align="fill" onShow={hideAndroidNavigation} onDismiss={hideAndroidNavigation} navigationBarTranslucent>
     <View style={styles.overlay}>
       <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Fermer le clavier" accessibilityRole="button" />
       <View style={[styles.sheet, { maxHeight: height * 0.9, paddingBottom: Math.max(12, insets.bottom) }]}>
@@ -69,19 +70,19 @@ export function HorusKeyboard({ visible, value, onChange, onClose, onSubmit, tit
         </ScrollView>
       </View>
     </View>
-  </Modal>;
+  </HudModal>;
 }
-const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' },
-  sheet: { backgroundColor: '#101827', borderTopWidth: 1, borderColor: '#00FFFF', padding: 8 },
+const styles = hudStyles(() => ({
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'transparent' },
+  sheet: { backgroundColor: HUD.panel, borderTopWidth: 1, borderColor: HUD.cyan, padding: 8 },
   heading: { flexDirection: 'row', justifyContent: 'space-between', padding: 8 },
-  title: { color: '#00FFFF', fontSize: 17, fontWeight: '700' },
-  value: { color: '#F8FAFC', fontSize: 19, padding: 12, backgroundColor: '#0B0F19', minHeight: 50 },
-  caret: { color: '#00FFFF' },
+  title: { color: HUD.cyan, fontFamily: FONT.mono, fontSize: 17 },
+  value: { color: HUD.text, fontFamily: FONT.mono, fontSize: 19, padding: 12, backgroundColor: HUD.bg, minHeight: 50 },
+  caret: { color: HUD.cyan },
   row: { flexDirection: 'row', gap: 3, marginTop: 6 },
-  key: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: '#253047', borderRadius: 6, paddingHorizontal: 2 },
-  active: { backgroundColor: '#6440a4' },
-  keyText: { color: '#F8FAFC', fontSize: 14, textAlign: 'center' },
+  key: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: HUD.line, paddingHorizontal: 2 },
+  active: { backgroundColor: HUD.cyanWash },
+  keyText: { color: HUD.text, fontFamily: FONT.mono, fontSize: 14, textAlign: 'center' },
   accents: { gap: 5, paddingVertical: 6 },
-  accent: { minWidth: 40, minHeight: 44, backgroundColor: '#253047', borderRadius: 6, justifyContent: 'center', alignItems: 'center' },
-});
+  accent: { minWidth: 40, minHeight: 44, backgroundColor: HUD.line, justifyContent: 'center', alignItems: 'center' },
+}));

@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, ScrollView, ActivityIndicator } from 'react-native';
+import { HudModal } from './hud/Hud';
+import { HUD, FONT, hudStyles, tint } from './hud/theme';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { useDevices, CastContext } from 'react-native-google-cast';
 import { useDlnaDiscovery, DlnaDevice } from '../hooks/useDlnaDiscovery';
 import { Download, Monitor, Radio, Tv, X, RefreshCw, Terminal } from 'lucide-react-native';
@@ -51,7 +53,7 @@ export const UnifiedCastModal: React.FC<UnifiedCastModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
+    <HudModal visible={visible} onRequestClose={onClose} align="fill">
       <View style={styles.overlay}>
         <View style={styles.modalContent}>
 
@@ -60,26 +62,26 @@ export const UnifiedCastModal: React.FC<UnifiedCastModalProps> = ({
             <View style={styles.headerActions}>
               <TouchableOpacity
                 onPress={() => setShowDebug(!showDebug)}
-                style={[styles.refreshBtn, showDebug && { backgroundColor: 'rgba(0, 255, 255, 0.2)' }]}
+                style={[styles.refreshBtn, showDebug && { backgroundColor: tint(0.2) }]}
               >
-                <Terminal color="#00FFFF" size={20} />
+                <Terminal color={HUD.cyan} size={20} />
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={startDiscovery}
                 style={[styles.refreshBtn, isSearching && styles.refreshBtnDisabled]}
                 disabled={isSearching}
               >
-                <RefreshCw color={isSearching ? '#475569' : '#00FFFF'} size={20} />
+                <RefreshCw color={isSearching ? HUD.label : HUD.cyan} size={20} />
               </TouchableOpacity>
               <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-                <X color="#F8FAFC" size={24} />
+                <X color={HUD.text} size={24} />
               </TouchableOpacity>
             </View>
           </View>
 
           {isSearching && (
             <View style={styles.searchingContainer}>
-              <ActivityIndicator color="#00FFFF" />
+              <ActivityIndicator color={HUD.cyan} />
               <Text style={styles.searchingText}>Recherche d'appareils sur le réseau local...</Text>
             </View>
           )}
@@ -96,7 +98,7 @@ export const UnifiedCastModal: React.FC<UnifiedCastModalProps> = ({
                   onPress={() => setDeliveryMode('direct')}
                 >
                   <Radio
-                    color={deliveryMode === 'direct' ? '#00FFFF' : '#64748B'}
+                    color={deliveryMode === 'direct' ? HUD.cyan : HUD.label}
                     size={22}
                   />
                   <Text style={styles.modeButtonTitle}>Immédiat</Text>
@@ -110,7 +112,7 @@ export const UnifiedCastModal: React.FC<UnifiedCastModalProps> = ({
                   onPress={() => setDeliveryMode('cache')}
                 >
                   <Download
-                    color={deliveryMode === 'cache' ? '#00FFFF' : '#64748B'}
+                    color={deliveryMode === 'cache' ? HUD.cyan : HUD.label}
                     size={22}
                   />
                   <Text style={styles.modeButtonTitle}>Téléchargement complet</Text>
@@ -187,7 +189,7 @@ export const UnifiedCastModal: React.FC<UnifiedCastModalProps> = ({
                       onPress={() => handleCastSelect(device.deviceId)}
                     >
                       <View style={styles.iconContainer}>
-                        <Monitor color="#8B5CF6" size={24} />
+                        <Monitor color={HUD.cyan} size={24} />
                       </View>
                       <View style={styles.deviceInfo}>
                         <Text style={styles.deviceName}>{device.friendlyName}</Text>
@@ -209,7 +211,7 @@ export const UnifiedCastModal: React.FC<UnifiedCastModalProps> = ({
                       onPress={() => handleDlnaSelect(device)}
                     >
                       <View style={styles.iconContainer}>
-                        <Tv color="#00FFFF" size={24} />
+                        <Tv color={HUD.cyan} size={24} />
                       </View>
                       <View style={styles.deviceInfo}>
                         <Text style={styles.deviceName}>{device.name}</Text>
@@ -225,7 +227,7 @@ export const UnifiedCastModal: React.FC<UnifiedCastModalProps> = ({
                   <Text style={styles.emptyText}>Aucun appareil détecté.</Text>
                   <Text style={styles.emptySubtext}>Assurez-vous d'être sur le même réseau WiFi que votre TV ou Box.</Text>
                   <TouchableOpacity onPress={startDiscovery} style={styles.retryBtn}>
-                    <RefreshCw color="#00FFFF" size={18} />
+                    <RefreshCw color={HUD.cyan} size={18} />
                     <Text style={styles.retryText}>Réessayer</Text>
                   </TouchableOpacity>
                 </View>
@@ -235,18 +237,18 @@ export const UnifiedCastModal: React.FC<UnifiedCastModalProps> = ({
 
         </View>
       </View>
-    </Modal>
+    </HudModal>
   );
 };
 
-const styles = StyleSheet.create({
+const styles = hudStyles(() => ({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: 'transparent',
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#1A1F2E',
+    backgroundColor: HUD.panel,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 24,
@@ -264,14 +266,13 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   title: {
-    color: '#F8FAFC',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 20,
-    fontWeight: 'bold',
   },
   refreshBtn: {
     padding: 8,
-    borderRadius: 12,
-    backgroundColor: 'rgba(0, 255, 255, 0.08)',
+    backgroundColor: tint(0.08),
   },
   refreshBtnDisabled: {
     opacity: 0.4,
@@ -282,14 +283,14 @@ const styles = StyleSheet.create({
   searchingContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 255, 255, 0.1)',
+    backgroundColor: tint(0.1),
     padding: 12,
-    borderRadius: 12,
     marginBottom: 20,
   },
   searchingText: {
-    color: '#00FFFF',
+    color: HUD.cyan,
     marginLeft: 10,
+    fontFamily: FONT.mono,
     fontSize: 14,
   },
   modeSection: {
@@ -303,10 +304,9 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 112,
     padding: 14,
-    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#253044',
-    backgroundColor: '#0B0F19',
+    borderColor: HUD.line,
+    backgroundColor: HUD.bg,
   },
   qualitySection: {
     marginTop: 18,
@@ -315,23 +315,23 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 78,
     padding: 12,
-    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#253044',
-    backgroundColor: '#0B0F19',
+    borderColor: HUD.line,
+    backgroundColor: HUD.bg,
   },
   modeButtonActive: {
-    borderColor: '#00FFFF',
-    backgroundColor: 'rgba(0, 255, 255, 0.08)',
+    borderColor: HUD.cyan,
+    backgroundColor: tint(0.08),
   },
   modeButtonTitle: {
-    color: '#F8FAFC',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 13,
-    fontWeight: '700',
     marginTop: 8,
   },
   modeButtonText: {
-    color: '#64748B',
+    color: HUD.label,
+    fontFamily: FONT.mono,
     fontSize: 11,
     marginTop: 4,
   },
@@ -342,9 +342,9 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   sectionTitle: {
-    color: '#94A3B8',
+    color: HUD.textDim,
+    fontFamily: FONT.mono,
     fontSize: 14,
-    fontWeight: '600',
     marginBottom: 12,
     textTransform: 'uppercase',
     letterSpacing: 1,
@@ -352,9 +352,8 @@ const styles = StyleSheet.create({
   deviceItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0B0F19',
+    backgroundColor: HUD.bg,
     padding: 16,
-    borderRadius: 16,
     marginBottom: 10,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.05)',
@@ -362,7 +361,6 @@ const styles = StyleSheet.create({
   iconContainer: {
     width: 48,
     height: 48,
-    borderRadius: 24,
     backgroundColor: 'rgba(255, 255, 255, 0.05)',
     justifyContent: 'center',
     alignItems: 'center',
@@ -372,13 +370,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   deviceName: {
-    color: '#F8FAFC',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 16,
-    fontWeight: '600',
     marginBottom: 4,
   },
   deviceType: {
-    color: '#475569',
+    color: HUD.label,
+    fontFamily: FONT.mono,
     fontSize: 13,
   },
   emptyContainer: {
@@ -386,14 +385,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   emptyText: {
-    color: '#F8FAFC',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 16,
-    fontWeight: 'bold',
     marginBottom: 8,
   },
   emptySubtext: {
-    color: '#475569',
+    color: HUD.label,
     textAlign: 'center',
+    fontFamily: FONT.mono,
     fontSize: 14,
     marginBottom: 20,
   },
@@ -401,21 +401,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(0, 255, 255, 0.1)',
+    backgroundColor: tint(0.1),
     paddingHorizontal: 20,
     paddingVertical: 12,
-    borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(0, 255, 255, 0.2)',
+    borderColor: tint(0.2),
   },
   retryText: {
-    color: '#00FFFF',
+    color: HUD.cyan,
+    fontFamily: FONT.mono,
     fontSize: 15,
-    fontWeight: '600',
   },
   debugContainer: {
-    backgroundColor: '#0B0F19',
-    borderRadius: 16,
+    backgroundColor: HUD.bg,
     padding: 16,
     maxHeight: 350,
     borderWidth: 1,
@@ -431,28 +429,28 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   debugTitle: {
-    color: '#94A3B8',
+    color: HUD.textDim,
     fontSize: 14,
-    fontWeight: 'bold',
-    fontFamily: 'monospace',
+    fontFamily: FONT.mono,
   },
   debugCloseText: {
-    color: '#E2E8F0',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 12,
   },
   debugScroll: {
     maxHeight: 300,
   },
   debugLogLine: {
-    color: '#CBD5E1',
+    color: HUD.text,
     fontSize: 11,
-    fontFamily: 'monospace',
+    fontFamily: FONT.mono,
     marginBottom: 4,
   },
   debugLogLineError: {
-    color: '#EF4444',
+    color: HUD.magenta,
   },
   debugLogLineSuccess: {
-    color: '#10B981',
+    color: HUD.green,
   },
-});
+}));

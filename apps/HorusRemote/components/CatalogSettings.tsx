@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { HUD, hudStyles, FONT } from './hud/theme';
 import { Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useUserStore } from '../store/useUserStore';
 import { HorusKeyboard } from './HorusKeyboard';
@@ -33,7 +34,7 @@ export function CatalogSettings({ visible }: { visible: boolean }) {
       </TouchableOpacity>
     ) : <TextInput accessibilityLabel="Adresse du catalogue" style={[styles.input, styles.value]}
       value={draft} onChangeText={setDraft} autoCapitalize="none" autoCorrect={false}
-      placeholder="https://horus-api.votre-compte.workers.dev" placeholderTextColor="#94A3B8"
+      placeholder="https://horus-api.votre-compte.workers.dev" placeholderTextColor={HUD.textDim}
       keyboardType="url" onSubmitEditing={save} />}
     <TouchableOpacity accessibilityRole="button" onPress={save} style={styles.button}>
       <Text style={styles.value}>Enregistrer l’adresse</Text>
@@ -44,13 +45,13 @@ export function CatalogSettings({ visible }: { visible: boolean }) {
       onClose={() => setKeyboard(false)} onSubmit={save} />
   </View>;
 }
-const styles = StyleSheet.create({
-  section: { borderBottomWidth: 1, borderBottomColor: '#334155', paddingBottom: 20, marginBottom: 12, gap: 10 },
-  title: { color: '#F8FAFC', fontSize: 20, fontWeight: '700' },
-  label: { color: '#E2E8F0', fontSize: 15 },
-  hint: { color: '#94A3B8', fontSize: 14, lineHeight: 20 },
-  value: { color: '#F8FAFC', fontSize: 15 },
-  input: { backgroundColor: '#101827', borderWidth: 1, borderColor: '#475569', borderRadius: 8, padding: 12, minHeight: 48 },
-  button: { backgroundColor: '#202338', padding: 12, borderRadius: 10 },
-  error: { color: '#FB7185' },
-});
+const styles = hudStyles(() => ({
+  section: { borderBottomWidth: 1, borderBottomColor: HUD.line, paddingBottom: 20, marginBottom: 12, gap: 10 },
+  title: { color: HUD.text, fontFamily: FONT.mono, fontSize: 20 },
+  label: { color: HUD.text, fontFamily: FONT.mono, fontSize: 15 },
+  hint: { color: HUD.textDim, fontFamily: FONT.mono, fontSize: 14, lineHeight: 20 },
+  value: { color: HUD.text, fontFamily: FONT.mono, fontSize: 15 },
+  input: { backgroundColor: HUD.panel, borderWidth: 1, borderColor: HUD.label, padding: 12, minHeight: 48 },
+  button: { backgroundColor: HUD.panel, padding: 12 },
+  error: { color: HUD.magenta },
+}));

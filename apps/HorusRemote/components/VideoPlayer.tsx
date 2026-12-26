@@ -1,4 +1,5 @@
 import React, { useCallback, useState, useEffect, useRef } from 'react';
+import { HUD, FONT, hudStyles } from './hud/theme';
 import { View, TouchableOpacity, Text, StyleSheet, StatusBar, Platform, ScrollView, AppState } from 'react-native';
 import { useVideoPlayer, VideoView, type VideoSource } from 'expo-video';
 import { hideAndroidNavigation } from '../services/immersiveNavigation';
@@ -184,7 +185,7 @@ export default function VideoPlayer({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = hudStyles(() => ({
   container: {
     flex: 1,
     backgroundColor: '#000',
@@ -210,15 +211,14 @@ const styles = StyleSheet.create({
   closeBtn: {
     width: 40,
     height: 40,
-    borderRadius: 20,
     backgroundColor: 'rgba(255, 255, 255, 0.15)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   closeBtnText: {
-    color: '#FFF',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 18,
-    fontWeight: 'bold',
   },
   streamInfo: {
     flexDirection: 'row',
@@ -227,19 +227,18 @@ const styles = StyleSheet.create({
   },
   serverText: {
     color: 'rgba(255, 255, 255, 0.7)',
+    fontFamily: FONT.mono,
     fontSize: 14,
-    fontWeight: '600',
   },
   qualityBadge: {
-    backgroundColor: '#8B5CF6',
+    backgroundColor: HUD.cyan,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 6,
   },
   qualityText: {
-    color: '#FFF',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 12,
-    fontWeight: '700',
   },
   // Error overlay
   errorOverlay: {
@@ -250,18 +249,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 40,
   },
   errorEmoji: {
+    fontFamily: FONT.mono,
     fontSize: 48,
     marginBottom: 16,
   },
   errorTitle: {
-    color: '#FFF',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 20,
-    fontWeight: 'bold',
     textAlign: 'center',
     marginBottom: 8,
   },
   errorSubtitle: {
     color: 'rgba(255, 255, 255, 0.6)',
+    fontFamily: FONT.mono,
     fontSize: 14,
     textAlign: 'center',
     marginBottom: 16,
@@ -273,9 +274,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   errorDetailsButtonText: {
-    color: '#A78BFA',
+    color: HUD.cyan,
+    fontFamily: FONT.mono,
     fontSize: 14,
-    fontWeight: '700',
     textDecorationLine: 'underline',
   },
   errorDetailsPanel: {
@@ -283,7 +284,6 @@ const styles = StyleSheet.create({
     maxHeight: 160,
     padding: 12,
     marginBottom: 16,
-    borderRadius: 10,
     borderWidth: 1,
     borderColor: 'rgba(167, 139, 250, 0.35)',
     backgroundColor: 'rgba(15, 23, 42, 0.95)',
@@ -292,7 +292,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   errorDetailsText: {
-    color: '#CBD5E1',
+    color: HUD.text,
     fontSize: 12,
     lineHeight: 17,
     fontFamily: Platform.select({ android: 'monospace' }),
@@ -302,25 +302,23 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   tryNextBtn: {
-    backgroundColor: '#8B5CF6',
+    backgroundColor: HUD.cyan,
     paddingVertical: 14,
-    borderRadius: 12,
     alignItems: 'center',
   },
   tryNextBtnText: {
-    color: '#FFF',
+    color: HUD.text,
+    fontFamily: FONT.mono,
     fontSize: 16,
-    fontWeight: '700',
   },
   errorCloseBtn: {
     backgroundColor: 'rgba(255, 255, 255, 0.1)',
     paddingVertical: 14,
-    borderRadius: 12,
     alignItems: 'center',
   },
   errorCloseBtnText: {
     color: 'rgba(255, 255, 255, 0.7)',
+    fontFamily: FONT.mono,
     fontSize: 16,
-    fontWeight: '600',
   },
-});
+}));
