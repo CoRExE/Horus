@@ -8,7 +8,7 @@ import { historyMediaKey, historyResumeAt, resumeHistoryOnRemote } from './servi
 import { HorusHistory } from './components/HorusHistory';
 
 // Imports de notre librairie locale @horus/core
-import { AnimeSamaProvider, VidzyProvider, SearchResult, CatalogState, catalogTmdbId, fetchCatalogDetails, Episode, Stream, ProviderId, HorusProvider, formatRemoteMediaTitle, groupLibraryMedia, watchedMediaKey, groupStreamsByLanguage, inferStreamFormat, isVidzyEpisodeForMedia, normalizeStreamLanguage, selectPlaybackDuration, sortStreamLanguages, sortStreamsForRemotePlayback } from '@horus/core';
+import { AnimeSamaProvider, MoviezProvider, SearchResult, CatalogState, catalogTmdbId, fetchCatalogDetails, Episode, Stream, ProviderId, HorusProvider, formatRemoteMediaTitle, groupLibraryMedia, watchedMediaKey, groupStreamsByLanguage, inferStreamFormat, isVidzyEpisodeForMedia, normalizeStreamLanguage, selectPlaybackDuration, sortStreamLanguages, sortStreamsForRemotePlayback } from '@horus/core';
 
 import VideoPlayer from './components/VideoPlayer';
 import { HorusBootSequence } from './components/HorusBootSequence';
@@ -168,10 +168,8 @@ interface RemotePlaybackSession extends PlaybackContext {
 export default function App() {
   const updates = useReleaseUpdates();
   const apiUrl = useUserStore(state => state.apiUrl);
-  const vidzy = useMemo(() => new VidzyProvider({ catalogApiUrl: apiUrl,
-    resolveSession: Platform.OS === 'android'
-      ? (embed, referer) => LocalVideoProxy.resolveVidzySession(embed, referer) : undefined,
-  }), [apiUrl]);
+  // The TMDB catalogue keeps its historical "vidzy" id; Moviez now plays it.
+  const vidzy = useMemo(() => new MoviezProvider({ catalogApiUrl: apiUrl }), [apiUrl]);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [isBooting, setIsBooting] = useState(true);
   const [mediaType, setMediaType] = useState<MediaSection>('anime');
@@ -194,7 +192,7 @@ export default function App() {
   // Modal State pour voir les épisodes d'un média cliqué
   const [selectedMedia, setSelectedMedia] = useState<SearchResult | null>(null);
   const [catalog, setCatalog] = useState<CatalogState>({ status: 'none' });
-  // Vidzy, the only film/series source, can vanish: its failures then mean
+  // Moviez, the only film/series source, can vanish: its failures then mean
   // "no playback" while the TMDB page stays available.
   const [playbackUnavailable, setPlaybackUnavailable] = useState(false);
   const [episodes, setEpisodes] = useState<Episode[]>([]);
@@ -598,7 +596,7 @@ export default function App() {
     if (selectedMedia && historyMediaKey(selectedMedia) === historyMediaKey(media)) {
       setPlaybackUnavailable(true);
     } else {
-      alert('Lecture indisponible : Vidzy ne propose plus ce titre pour le moment.');
+      alert('Lecture indisponible : Moviez ne propose plus ce titre pour le moment.');
     }
   };
 

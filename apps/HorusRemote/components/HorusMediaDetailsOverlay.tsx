@@ -96,7 +96,7 @@ export const HorusMediaDetailsOverlay: React.FC<HorusMediaDetailsOverlayProps> =
 
             {playbackUnavailable && (
               <Text style={styles.unavailable}>
-                LECTURE INDISPONIBLE · Vidzy ne propose plus ce titre pour le moment.
+                LECTURE INDISPONIBLE · Moviez ne propose plus ce titre pour le moment.
               </Text>
             )}
 

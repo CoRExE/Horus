@@ -5,7 +5,7 @@ import { useLibrary } from "../store/library";
 import { errorMessage } from "../services/native";
 import type { MediaDetails as Details } from "../types/media";
 
-// Vidzy, the only film/series source, can disappear: its failures then mean
+// Moviez, the only film/series source, can disappear: its failures then mean
 // "no playback", not an error, and the TMDB page stays the main content.
 const isCatalogue = (media: SearchResult) => media.providerId === "vidzy";
 
