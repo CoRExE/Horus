@@ -1,6 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import axios, { AxiosError, AxiosHeaders, type AxiosAdapter } from "axios";
-import type { Stream } from "@horus/core";
+import { normalizeStreamLanguage, type Stream } from "@horus/core";
 
 export { invoke, isTauri };
 export const errorMessage = (error: unknown) =>
@@ -79,9 +79,20 @@ export interface PreparedStream {
   url: string;
   contentType: string;
 }
+/**
+ * Audio the relay makes default in a multi-language HLS master: the French dub
+ * for VF, the original audio for VO and VOSTFR (as the Moviez player does).
+ */
+export const wantedAudio = (language?: string): "fr" | "orig" | null => {
+  const normalized = normalizeStreamLanguage(language);
+  if (normalized === "VF") return "fr";
+  if (normalized === "VO" || normalized === "VOSTFR") return "orig";
+  return null;
+};
 export const sourcePayload = (stream: Stream) => ({
   url: stream.url,
   headers: stream.headers ?? {},
+  audio: wantedAudio(stream.language),
 });
 export const releaseStream = (id: string) => invoke("release_stream", { id });
 

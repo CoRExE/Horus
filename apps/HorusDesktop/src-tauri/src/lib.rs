@@ -3,6 +3,7 @@ mod discovery;
 mod download_storage;
 mod download_support;
 mod downloads;
+mod hls_audio;
 mod power;
 mod relay;
 mod vidzy;
@@ -11,11 +12,14 @@ use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, time::Duration};
 use tauri::Manager;
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct MediaSource {
     pub url: String,
     #[serde(default)]
     pub headers: HashMap<String, String>,
+    /// Wanted audio of a multi-language HLS master: "fr" or "orig" (see hls_audio).
+    #[serde(default)]
+    pub audio: Option<String>,
 }
 
 pub fn http_url(value: &str) -> Result<url::Url, String> {

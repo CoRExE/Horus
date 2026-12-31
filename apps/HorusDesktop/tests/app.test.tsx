@@ -83,7 +83,7 @@ test("l'épisode suivant conserve la langue et commence sans la position du pré
   expect(invoke).toHaveBeenLastCalledWith(
     "prepare_stream",
     expect.objectContaining({
-      source: { url: streams[0].url, headers: {} },
+      source: expect.objectContaining({ url: streams[0].url, headers: {} }),
     }),
   );
 });
@@ -108,7 +108,7 @@ test("l'absence de la langue choisie à l'épisode suivant exige un choix explic
   expect(invoke).toHaveBeenLastCalledWith(
     "prepare_stream",
     expect.objectContaining({
-      source: { url: streams[1].url, headers: {} },
+      source: expect.objectContaining({ url: streams[1].url, headers: {} }),
     }),
   );
 });
@@ -303,7 +303,7 @@ test("le serveur suivant conserve la langue, l'épisode et la progression puis r
   expect(invoke).toHaveBeenLastCalledWith(
     "prepare_stream",
     expect.objectContaining({
-      source: { url: streams[2].url, headers: {} },
+      source: expect.objectContaining({ url: streams[2].url, headers: {} }),
     }),
   );
   expect(releaseStream).toHaveBeenCalledWith("stream-1");
@@ -412,7 +412,7 @@ test("un animé affiche son serveur et permet d’en changer sans erreur, en gar
   await screen.findByText("VOSTFR · Serveur : Sendvid");
   expect(metadata().currentTime).toBe(143);
   expect(releaseStream).toHaveBeenCalledWith("stream-1");
-  expect(invoke).toHaveBeenLastCalledWith("prepare_stream", expect.objectContaining({ source: { url: animeStreams[2].url, headers: {} } }));
+  expect(invoke).toHaveBeenLastCalledWith("prepare_stream", expect.objectContaining({ source: expect.objectContaining({ url: animeStreams[2].url, headers: {} }) }));
   const next = [
     { ...animeStreams[1], url: "https://fixture.invalid/sendvid-vf-2.mp4" },
     { ...animeStreams[0], url: "https://fixture.invalid/sibnet-2.mp4" },
@@ -421,7 +421,7 @@ test("un animé affiche son serveur et permet d’en changer sans erreur, en gar
   getStreams.mockResolvedValueOnce(next);
   fireEvent.click(screen.getByRole("button", { name: "Épisode suivant" }));
   await screen.findByText("VOSTFR · Serveur : sendvid");
-  expect(invoke).toHaveBeenLastCalledWith("prepare_stream", expect.objectContaining({ source: { url: next[2].url, headers: {} } }));
+  expect(invoke).toHaveBeenLastCalledWith("prepare_stream", expect.objectContaining({ source: expect.objectContaining({ url: next[2].url, headers: {} }) }));
   expect(metadata().currentTime).toBe(0);
   expect(useLibrary.getState().history[0].episode.id).toBe(episodes[1].id);
 });
@@ -434,7 +434,7 @@ test("le serveur choisi après l’échec du premier flux est conservé lors de 
   getStreams.mockResolvedValueOnce(animeStreams.map(stream => ({ ...stream, url: stream.url.replace("1.mp4", "2.mp4") })));
   fireEvent.ended(metadata());
   await waitFor(() => expect(useLibrary.getState().history[0].episode.id).toBe(episodes[1].id));
-  expect(invoke).toHaveBeenLastCalledWith("prepare_stream", expect.objectContaining({ source: { url: "https://fixture.invalid/sendvid-2.mp4", headers: {} } }));
+  expect(invoke).toHaveBeenLastCalledWith("prepare_stream", expect.objectContaining({ source: expect.objectContaining({ url: "https://fixture.invalid/sendvid-2.mp4", headers: {} }) }));
 });
 
 test("si le serveur de l’animé est absent du prochain épisode, le repli reste dans la langue choisie et l’indique", async () => {
@@ -444,7 +444,7 @@ test("si le serveur de l’animé est absent du prochain épisode, le repli rest
   getStreams.mockResolvedValueOnce([animeStreams[1], { ...animeStreams[0], url: "https://fixture.invalid/sibnet-2.mp4" }]);
   fireEvent.click(screen.getByRole("button", { name: "Épisode suivant" }));
   await screen.findByText("Le serveur Sendvid n’est pas disponible pour cet épisode. Lecture sur Sibnet, en VOSTFR.");
-  expect(invoke).toHaveBeenLastCalledWith("prepare_stream", expect.objectContaining({ source: { url: "https://fixture.invalid/sibnet-2.mp4", headers: {} } }));
+  expect(invoke).toHaveBeenLastCalledWith("prepare_stream", expect.objectContaining({ source: expect.objectContaining({ url: "https://fixture.invalid/sibnet-2.mp4", headers: {} }) }));
 });
 
 test("un animé n’adopte pas une autre langue pour conserver le même serveur", async () => {
@@ -481,7 +481,7 @@ test("la VF d’un animé reste disponible depuis un ancien historique et à l�
   await waitFor(() => expect(getStreams).toHaveBeenLastCalledWith(episodes[1].id, contextualEpisodes[1], anime));
   await waitFor(() => expect(useLibrary.getState().history[0].episode.id).toBe(episodes[1].id));
   expect(screen.getByText("VF · Serveur : Sendvid")).toBeTruthy();
-  expect(invoke).toHaveBeenLastCalledWith("prepare_stream", expect.objectContaining({ source: { url: "https://fixture.invalid/sendvid-vf-2.mp4", headers: {} } }));
+  expect(invoke).toHaveBeenLastCalledWith("prepare_stream", expect.objectContaining({ source: expect.objectContaining({ url: "https://fixture.invalid/sendvid-vf-2.mp4", headers: {} }) }));
 });
 
 test("changer de langue pendant la lecture reprend la position, filtre les serveurs et conserve la nouvelle langue au prochain épisode", async () => {
@@ -493,7 +493,7 @@ test("changer de langue pendant la lecture reprend la position, filtre les serve
   await screen.findByText("VF · Serveur : Sendvid");
   expect(metadata().currentTime).toBe(183);
   expect(useLibrary.getState().history[0].episode.id).toBe(episodes[0].id);
-  expect(invoke).toHaveBeenLastCalledWith("prepare_stream", expect.objectContaining({ source: { url: animeStreams[1].url, headers: {} } }));
+  expect(invoke).toHaveBeenLastCalledWith("prepare_stream", expect.objectContaining({ source: expect.objectContaining({ url: animeStreams[1].url, headers: {} }) }));
   const servers = screen.getByRole("combobox", { name: "Serveur de lecture" });
   expect(within(servers).getAllByRole("option").map(option => option.textContent)).toEqual(["Sendvid"]);
   // Returning to VOSTFR prefers Sendvid there, rather than the first source (Sibnet).
@@ -509,6 +509,6 @@ test("changer de langue pendant la lecture reprend la position, filtre les serve
   fireEvent.click(screen.getByRole("button", { name: "Épisode suivant" }));
   await waitFor(() => expect(useLibrary.getState().history[0].episode.id).toBe(episodes[1].id));
   expect(screen.getByText("VF · Serveur : Sendvid")).toBeTruthy();
-  expect(invoke).toHaveBeenLastCalledWith("prepare_stream", expect.objectContaining({ source: { url: nextStreams[1].url, headers: {} } }));
+  expect(invoke).toHaveBeenLastCalledWith("prepare_stream", expect.objectContaining({ source: expect.objectContaining({ url: nextStreams[1].url, headers: {} }) }));
   expect(metadata().currentTime).toBe(0);
 });

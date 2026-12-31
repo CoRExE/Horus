@@ -246,6 +246,7 @@ pub async fn rewrite_playlist(
             source: MediaSource {
                 url: target.to_string(),
                 headers: resource.source.headers.clone(),
+                audio: resource.source.audio.clone(),
             },
             group: resource.group.clone(),
             closed: resource.closed.clone(),
@@ -260,6 +261,11 @@ pub async fn rewrite_playlist(
             .map(|value| format!(".{value}"))
             .unwrap_or_default();
         Ok(format!("/media/{id}/resource{extension}"))
+    };
+    // Players and TVs follow DEFAULT=YES: make it the requested language.
+    let text = match crate::hls_audio::wanted(resource.source.audio.as_deref()) {
+        Some(wanted) => crate::hls_audio::prefer_audio(text, wanted),
+        None => text.to_string(),
     };
     let mut lines = Vec::new();
     let mut variant_follows = false;
@@ -445,23 +451,69 @@ pub fn ffmpeg_path() -> Result<PathBuf, String> {
 }
 
 pub fn ffmpeg_command(input: &str) -> Result<tokio::process::Command, String> {
+    ffmpeg_with_plan(input, None)
+}
+
+/// FFmpeg reading a relayed stream. For an HLS master it reads the playlist
+/// first (already rewritten for the wanted audio) and passes explicit inputs:
+/// otherwise FFmpeg would take the first, lowest variant and every audio
+/// stream, unlabelled, including the copies muxed into each variant.
+pub async fn ffmpeg_for(state: &Relay, id: &str) -> Result<tokio::process::Command, String> {
+    let input = state.local_url(id);
+    let master = async {
+        let response = state.client.get(&input).send().await.ok()?;
+        // Only rewritten playlists are read; a direct MP4 is left to FFmpeg.
+        let playlist = response.headers().get("content-type")
+            .is_some_and(|value| value.as_bytes() == b"application/vnd.apple.mpegurl");
+        if !response.status().is_success() || !playlist {
+            return None;
+        }
+        let text = response.text().await.ok()?;
+        let plan = crate::hls_audio::plan(&text)?;
+        let base = url::Url::parse(&input).ok()?;
+        let absolute = |value: &str| base.join(value).ok().map(String::from);
+        Some(crate::hls_audio::MediaPlan {
+            video: absolute(&plan.video)?,
+            audio: plan
+                .audio
+                .into_iter()
+                .map(|audio| Some(crate::hls_audio::AudioInput { uri: absolute(&audio.uri)?, ..audio }))
+                .collect::<Option<Vec<_>>>()?,
+        })
+    }
+    .await;
+    match master {
+        Some(plan) => ffmpeg_with_plan(&plan.video, Some(&plan.audio)),
+        None => ffmpeg_command(&input),
+    }
+}
+
+fn ffmpeg_with_plan(
+    video: &str,
+    audio: Option<&[crate::hls_audio::AudioInput]>,
+) -> Result<tokio::process::Command, String> {
     let mut command = tokio::process::Command::new(ffmpeg_path()?);
-    command.kill_on_drop(true).args([
-        "-nostdin",
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-rw_timeout",
-        "15000000",
-        "-i",
-        input,
-        "-map",
-        "0:v:0",
-        "-map",
-        "0:a?",
-        "-c",
-        "copy",
-    ]);
+    command.kill_on_drop(true).args(["-nostdin", "-hide_banner", "-loglevel", "error"]);
+    let tracks = audio.unwrap_or_default();
+    for input in std::iter::once(video).chain(tracks.iter().map(|track| track.uri.as_str())) {
+        command.args(["-rw_timeout", "15000000", "-i", input]);
+    }
+    command.args(["-map", "0:v:0"]);
+    if tracks.is_empty() {
+        command.args(["-map", "0:a?"]);
+    }
+    for (index, track) in tracks.iter().enumerate() {
+        command.args(["-map", &format!("{}:a:0", index + 1)]);
+        if let Some(language) = &track.language {
+            command.arg(format!("-metadata:s:a:{index}")).arg(format!("language={language}"));
+        }
+        if let Some(name) = &track.name {
+            command.arg(format!("-metadata:s:a:{index}")).arg(format!("title={name}"));
+        }
+        // The first track is the wanted language (see hls_audio::prefer_audio).
+        command.arg(format!("-disposition:a:{index}")).arg(if index == 0 { "default" } else { "0" });
+    }
+    command.args(["-c", "copy"]);
     #[cfg(windows)]
     command.creation_flags(0x08000000);
     Ok(command)
@@ -482,7 +534,7 @@ async fn transport(
     if request.method() == axum::http::Method::HEAD {
         return response.body(Body::empty()).unwrap();
     }
-    let mut command = match ffmpeg_command(&state.local_url(&id)) {
+    let mut command = match ffmpeg_for(&state, &id).await {
         Ok(c) => c,
         Err(e) => return failure(StatusCode::SERVICE_UNAVAILABLE, &e),
     };
@@ -562,7 +614,7 @@ pub async fn register_offline(
         Resource {
             source: MediaSource {
                 url: file_id,
-                headers: Default::default(),
+                ..Default::default()
             },
             group: id.clone(),
             closed: tokio::sync::watch::channel(false).0,
@@ -610,6 +662,7 @@ mod tests {
             .register(MediaSource {
                 url: format!("http://127.0.0.1:{source_port}/video.mp4"),
                 headers: HashMap::from([("Referer".into(), "https://source.test/".into())]),
+                audio: None,
             })
             .await
             .unwrap();
@@ -698,7 +751,7 @@ mod tests {
             shutdown: tokio::sync::watch::channel(false).0,
         };
         let id = state
-            .register(MediaSource { url: "https://u14.vidzy.org/hls2/m/master.m3u8?t=s&gk=k".into(), headers: HashMap::new() })
+            .register(MediaSource { url: "https://u14.vidzy.org/hls2/m/master.m3u8?t=s&gk=k".into(), headers: HashMap::new(), audio: None })
             .await
             .unwrap();
         let decoy = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720\nindex.m3u8\n";
@@ -730,6 +783,7 @@ mod tests {
             .register(MediaSource {
                 url: "https://source.test/path/master.m3u8?sig=abc".into(),
                 headers: HashMap::from([("Referer".into(), "https://source.test/".into())]),
+                audio: None,
             })
             .await
             .unwrap();
