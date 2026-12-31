@@ -23,4 +23,7 @@ dependencies {
   implementation 'com.google.android.gms:play-services-cronet:18.0.1'
   // Keep Media3 aligned with expo-video to avoid duplicate/incompatible media stacks.
   implementation 'androidx.media3:media3-transformer:1.8.0'
+  // Direct MP4 copy of downloaded HLS media (already pulled in by Transformer).
+  implementation 'androidx.media3:media3-extractor:1.8.0'
+  implementation 'androidx.media3:media3-muxer:1.8.0'
 }

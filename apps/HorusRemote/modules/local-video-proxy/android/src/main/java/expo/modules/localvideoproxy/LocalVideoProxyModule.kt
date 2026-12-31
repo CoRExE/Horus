@@ -9,9 +9,22 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.media3.common.C
+import androidx.media3.common.DataReader
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.extractor.DefaultExtractorInput
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.DiscardingTrackOutput
+import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorOutput
+import androidx.media3.extractor.PositionHolder
+import androidx.media3.extractor.SeekMap
+import androidx.media3.extractor.TrackOutput
+import androidx.media3.muxer.Mp4Muxer
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
@@ -88,10 +101,215 @@ data class MediaFileInspection(
     val durationUs: Long
 )
 
+/** Sequential reader over a file, for Media3 extractors. */
+@UnstableApi
+private class FileDataReader(file: File, position: Long) : DataReader, Closeable {
+    private val stream = java.io.BufferedInputStream(
+        FileInputStream(file).also { it.channel.position(position) },
+        256 * 1024
+    )
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (length == 0) return 0
+        val read = stream.read(buffer, offset, length)
+        return if (read < 0) C.RESULT_END_OF_INPUT else read
+    }
+
+    override fun close() = stream.close()
+}
+
+/**
+ * Receives the samples of one video and one audio track and writes them to an
+ * MP4 file once both formats are known. Samples that arrive before that are
+ * kept in memory (a few seconds at most).
+ */
+@UnstableApi
+private class Mp4CopyWriter(outputFile: File) {
+    private val output = FileOutputStream(outputFile)
+    private val formats = mutableMapOf<Int, Format>()
+    private val trackIds = mutableMapOf<Int, Int>()
+    private val pending = ArrayDeque<Triple<Int, ByteArray, Pair<Long, Int>>>()
+    private var pendingBytes = 0L
+    private var muxer: Mp4Muxer? = null
+    private var closed = false
+    var failure: String? = null
+        private set
+    var videoSamples = 0L
+        private set
+    var audioSamples = 0L
+        private set
+
+    fun format(type: Int, format: Format) {
+        if (formats.containsKey(type)) return
+        val mime = format.sampleMimeType
+        val expected = if (type == C.TRACK_TYPE_VIDEO) MimeTypes.VIDEO_H264 else MimeTypes.AUDIO_AAC
+        if (mime != expected) {
+            failure = "unsupported $mime track"
+            return
+        }
+        formats[type] = format
+        if (formats.size == 2) start()
+    }
+
+    private fun start() {
+        val created = Mp4Muxer.Builder(output)
+            .setSampleCopyingEnabled(true)
+            .setAttemptStreamableOutputEnabled(true)
+            .build()
+        muxer = created
+        for (type in listOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO)) {
+            trackIds[type] = created.addTrack(formats.getValue(type))
+        }
+        while (pending.isNotEmpty()) {
+            val (type, data, meta) = pending.removeFirst()
+            write(type, data, 0, data.size, meta.first, meta.second)
+        }
+        pendingBytes = 0L
+    }
+
+    fun sample(type: Int, data: ByteArray, offset: Int, size: Int, timeUs: Long, flags: Int) {
+        if (failure != null) return
+        // Leading B-frames can come out before zero; they cannot be shown anyway.
+        if (timeUs < 0L) return
+        if (muxer == null) {
+            pendingBytes += size
+            if (pendingBytes > 64L * 1024L * 1024L) {
+                failure = "a track has no format"
+                return
+            }
+            pending.addLast(Triple(type, data.copyOfRange(offset, offset + size), timeUs to flags))
+            return
+        }
+        write(type, data, offset, size, timeUs, flags)
+    }
+
+    private fun write(type: Int, data: ByteArray, offset: Int, size: Int, timeUs: Long, flags: Int) {
+        val keyFrame = flags and C.BUFFER_FLAG_KEY_FRAME != 0
+        muxer!!.writeSampleData(
+            trackIds.getValue(type),
+            java.nio.ByteBuffer.wrap(data, offset, size),
+            androidx.media3.muxer.BufferInfo(timeUs, size, if (keyFrame) C.BUFFER_FLAG_KEY_FRAME else 0)
+        )
+        if (type == C.TRACK_TYPE_VIDEO) videoSamples++ else audioSamples++
+    }
+
+    /** Writes the MP4 index; returns a failure reason, or null. */
+    fun finish(): String? {
+        failure?.let { return it }
+        val active = muxer ?: return "missing ${if (formats.containsKey(C.TRACK_TYPE_VIDEO)) "audio" else "video"} track"
+        closed = true
+        active.close()
+        output.close()
+        return null
+    }
+
+    fun abort() {
+        if (closed) return
+        closed = true
+        try { muxer?.close() } catch (_: Exception) {}
+        try { output.close() } catch (_: Exception) {}
+    }
+}
+
+/** One input file read with the matching Media3 extractor (MPEG-TS, ADTS, ...). */
+@UnstableApi
+private class Mp4CopySource(
+    private val file: File,
+    private val wantedTypes: Set<Int>,
+    private val writer: Mp4CopyWriter
+) : Closeable {
+    private val extractor: Extractor = sniff()
+    private var reader = FileDataReader(file, 0L)
+    private var input = DefaultExtractorInput(reader, 0L, C.LENGTH_UNSET.toLong())
+    private val usedTypes = mutableSetOf<Int>()
+    var lastTimeUs = Long.MIN_VALUE
+    var ended = false
+
+    init {
+        extractor.init(object : ExtractorOutput {
+            override fun track(id: Int, type: Int): TrackOutput {
+                // One track per type: extra audio or ID3 metadata tracks are dropped.
+                if (type !in wantedTypes || !usedTypes.add(type)) return DiscardingTrackOutput()
+                return SampleOutput(type)
+            }
+            override fun endTracks() {}
+            override fun seekMap(seekMap: SeekMap) {}
+        })
+    }
+
+    private fun sniff(): Extractor {
+        for (candidate in DefaultExtractorsFactory().createExtractors()) {
+            val matches = FileDataReader(file, 0L).use { probe ->
+                try {
+                    candidate.sniff(DefaultExtractorInput(probe, 0L, file.length()))
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            if (matches) return candidate
+            candidate.release()
+        }
+        throw IOException("unrecognised container in ${file.name}")
+    }
+
+    fun read(positionHolder: PositionHolder): Int = extractor.read(input, positionHolder)
+
+    fun reopen(position: Long) {
+        reader.close()
+        reader = FileDataReader(file, position)
+        input = DefaultExtractorInput(reader, position, C.LENGTH_UNSET.toLong())
+    }
+
+    override fun close() {
+        try { extractor.release() } catch (_: Exception) {}
+        try { reader.close() } catch (_: Exception) {}
+    }
+
+    /** Collects the bytes of each sample, then hands the whole sample to the writer. */
+    private inner class SampleOutput(private val type: Int) : TrackOutput {
+        private var data = ByteArray(1024 * 1024)
+        private var length = 0
+
+        private fun ensure(extra: Int) {
+            if (length + extra > data.size) data = data.copyOf(maxOf(data.size * 2, length + extra))
+        }
+
+        override fun format(format: Format) = writer.format(type, format)
+
+        override fun sampleData(input: DataReader, length: Int, allowEndOfInput: Boolean, sampleDataPart: Int): Int {
+            ensure(length)
+            val read = input.read(data, this.length, length)
+            if (read == C.RESULT_END_OF_INPUT) {
+                if (allowEndOfInput) return C.RESULT_END_OF_INPUT
+                throw java.io.EOFException()
+            }
+            this.length += read
+            return read
+        }
+
+        override fun sampleData(data: ParsableByteArray, length: Int, sampleDataPart: Int) {
+            ensure(length)
+            data.readBytes(this.data, this.length, length)
+            this.length += length
+        }
+
+        override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) {
+            val end = length - offset
+            writer.sample(type, data, end - size, size, timeUs, flags)
+            lastTimeUs = maxOf(lastTimeUs, timeUs)
+            // Keep only the bytes of the next sample, already received.
+            System.arraycopy(data, end, data, 0, offset)
+            length = offset
+        }
+    }
+}
+
 data class Mp4RemuxResult(
     val succeeded: Boolean,
     val durationUs: Long = 0L,
-    val fallbackReason: String? = null
+    val fallbackReason: String? = null,
+    /** "Mp4Muxer" (direct copy) or "Transformer" (Media3), for the timing logs. */
+    val method: String = "Transformer"
 )
 
 class ManagedHttpInputStream(
@@ -445,6 +663,10 @@ class LocalVideoProxyServer(
     private val cronetEngine: CronetEngine?
 ) : NanoHTTPD(host, port) {
 
+    /** Network stack used for upstream requests, for the timing logs. */
+    val transportName: String
+        get() = if (cronetEngine != null) "Cronet" else "HttpURLConnection"
+
     companion object {
         /** Same text as DECOY_PLAYLIST_ERROR in the Desktop relay. */
         const val DECOY_PLAYLIST_ERROR =
@@ -786,8 +1008,13 @@ class LocalVideoProxyServer(
         }
     }
 
+    // Content type of media moved from the cache while a TV may still read it
+    // under its cache URL; the offline file name no longer has its extension.
+    private val persistedContentTypes = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     fun persistCachedMedia(id: String): Boolean {
         val source = findCachedMedia(id) ?: return false
+        persistedContentTypes[id] = cachedContentType(source)
         offlineDirectory.mkdirs()
         File(offlineDirectory, ".nomedia").let { marker ->
             if (!marker.exists()) marker.createNewFile()
@@ -1010,13 +1237,8 @@ class LocalVideoProxyServer(
             } else if (trimmed.startsWith("#EXT-X-KEY:") && !trimmed.contains("METHOD=NONE")) {
                 unsupportedEncryption = true
             } else if (trimmed.startsWith("#EXT-X-MAP:")) {
-    // Content type of media moved from the cache while a TV may still read it
-    // under its cache URL; the offline file name no longer has its extension.
-    private val persistedContentTypes = java.util.concurrent.ConcurrentHashMap<String, String>()
-
                 usesFragmentedMp4 = true
             } else if (trimmed.startsWith("#EXT-X-MEDIA-SEQUENCE:")) {
-        persistedContentTypes[id] = cachedContentType(source)
                 mediaSequence = trimmed.substringAfter(":").trim().toLongOrNull() ?: 0L
             } else if (trimmed.startsWith("#EXT-X-TARGETDURATION:")) {
                 val targetDurationSeconds = trimmed.substringAfter(":").trim().toDoubleOrNull()
@@ -1378,6 +1600,133 @@ class LocalVideoProxyModule : Module() {
         } finally {
             extractor.release()
         }
+    }
+
+    /**
+     * MP4 conversion of downloaded HLS media. The H.264 and AAC samples are
+     * copied as they are: Media3's extractors read the MPEG-TS (or ADTS) files
+     * and Media3's Mp4Muxer writes them, with no decoding or encoding, so it is
+     * limited by storage speed. Media3 Transformer, which took about 25 minutes
+     * for a 2 h 40 film on a Galaxy S21, remains the fallback when the direct
+     * copy fails.
+     *
+     * Android's own MediaExtractor is not used for MPEG-TS: it returns several
+     * AAC frames as one sample, and players cannot decode such an MP4 track.
+     */
+    private fun convertToMp4(
+        context: android.content.Context,
+        videoFile: File,
+        audioFile: File?,
+        outputFile: File,
+        downloadedBytes: Long,
+        expectedDurationUs: Long
+    ): Mp4RemuxResult {
+        val compatible = if (audioFile == null) hasMp4CompatibleTracks(videoFile) else true
+        val inputBytes = videoFile.length() + (audioFile?.length() ?: 0L)
+        val enoughSpace =
+            cacheDirectoryUsableSpace(videoFile.parentFile) >= inputBytes + 64L * 1024L * 1024L
+        // Incompatible codecs and missing space keep the messages of the Transformer path.
+        if (compatible && enoughSpace) {
+            val startedAt = System.nanoTime()
+            val native = copyTracksToMp4(videoFile, audioFile, outputFile, downloadedBytes, expectedDurationUs)
+            if (native.succeeded) return native
+            if (cacheCancelled.get()) throw IOException("Media download cancelled")
+            Log.w(
+                "LocalVideoProxy",
+                String.format(
+                    java.util.Locale.ROOT,
+                    "[Perf] Direct MP4 copy failed after %.1f s (%s); falling back to Transformer",
+                    (System.nanoTime() - startedAt) / 1e9,
+                    native.fallbackReason ?: "unknown"
+                )
+            )
+        }
+        return if (audioFile != null) {
+            remuxSeparateHlsTracksToMp4(context, videoFile, audioFile, outputFile, downloadedBytes)
+        } else {
+            remuxTsToMp4(context, videoFile, outputFile, downloadedBytes)
+        }
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun copyTracksToMp4(
+        videoFile: File,
+        audioFile: File?,
+        outputFile: File,
+        downloadedBytes: Long,
+        expectedDurationUs: Long
+    ): Mp4RemuxResult {
+        fun failure(reason: String) = Mp4RemuxResult(false, fallbackReason = reason, method = "Mp4Muxer")
+        outputFile.delete()
+        val writer = Mp4CopyWriter(outputFile)
+        val sources = mutableListOf<Mp4CopySource>()
+        try {
+            if (audioFile == null) {
+                sources += Mp4CopySource(videoFile, setOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO), writer)
+            } else {
+                sources += Mp4CopySource(videoFile, setOf(C.TRACK_TYPE_VIDEO), writer)
+                sources += Mp4CopySource(audioFile, setOf(C.TRACK_TYPE_AUDIO), writer)
+            }
+            val positionHolder = PositionHolder()
+            var reads = 0L
+            var lastProgressAt = 0L
+            while (true) {
+                // Read the input that is furthest behind, so both tracks progress together.
+                val source = sources.filter { !it.ended }.minByOrNull { it.lastTimeUs } ?: break
+                when (source.read(positionHolder)) {
+                    Extractor.RESULT_END_OF_INPUT -> source.ended = true
+                    Extractor.RESULT_SEEK -> source.reopen(positionHolder.position)
+                }
+                writer.failure?.let { return failure(it) }
+                if (++reads % 200L == 0L) {
+                    if (cacheCancelled.get()) throw IOException("Media download cancelled")
+                    val now = System.currentTimeMillis()
+                    if (now - lastProgressAt >= 250L && expectedDurationUs > 0L) {
+                        lastProgressAt = now
+                        val doneUs = sources.minOf { if (it.ended) expectedDurationUs else maxOf(it.lastTimeUs, 0L) }
+                        sendEvent(
+                            "onCacheProgress",
+                            mapOf(
+                                "bytesDownloaded" to downloadedBytes.toDouble(),
+                                "totalBytes" to downloadedBytes.toDouble(),
+                                "phase" to "optimizing",
+                                "phaseProgress" to (doneUs.toDouble() / expectedDurationUs).coerceIn(0.0, 1.0)
+                            )
+                        )
+                    }
+                }
+            }
+            writer.finish()?.let { return failure(it) }
+        } catch (error: Exception) {
+            if (cacheCancelled.get()) throw IOException("Media download cancelled")
+            writer.abort()
+            outputFile.delete()
+            return failure(error.message?.take(200) ?: error.javaClass.simpleName)
+        } finally {
+            sources.forEach { it.close() }
+            writer.abort()
+        }
+        val inspection = inspectMediaFile(outputFile)
+        if (!outputFile.isFile || outputFile.length() <= 0L ||
+            !inspection.hasVideo || !inspection.hasAudio || inspection.durationUs <= 0L
+        ) {
+            outputFile.delete()
+            return failure("incomplete MP4")
+        }
+        Log.i(
+            "LocalVideoProxy",
+            "[Perf] MP4 copy wrote ${writer.videoSamples} video and ${writer.audioSamples} audio samples"
+        )
+        sendEvent(
+            "onCacheProgress",
+            mapOf(
+                "bytesDownloaded" to downloadedBytes.toDouble(),
+                "totalBytes" to downloadedBytes.toDouble(),
+                "phase" to "optimizing",
+                "phaseProgress" to 1.0
+            )
+        )
+        return Mp4RemuxResult(true, durationUs = inspection.durationUs, method = "Mp4Muxer")
     }
 
     private fun remuxSeparateHlsTracksToMp4(
@@ -1782,6 +2131,10 @@ class LocalVideoProxyModule : Module() {
         var nextToSchedule = 0
         var downloadedBytes = 0L
         var lastProgressAt = 0L
+        // Timing logs: time spent waiting for the network vs writing the file.
+        val startedAt = System.nanoTime()
+        var waitingNs = 0L
+        var writingNs = 0L
 
         fun scheduleNext() {
             if (nextToSchedule >= snapshot.segments.size) return
@@ -1805,8 +2158,9 @@ class LocalVideoProxyModule : Module() {
             FileOutputStream(destination).use { output ->
                 while (pending.isNotEmpty()) {
                     if (cacheCancelled.get()) throw IOException("Media download cancelled")
+                    val waitStart = System.nanoTime()
                     val segmentFile = try {
-                        pending.removeFirst().get()
+                        pending.removeFirst().get().also { waitingNs += System.nanoTime() - waitStart }
                     } catch (error: Exception) {
                         val cause = error.cause
                         throw IOException(
@@ -1814,9 +2168,11 @@ class LocalVideoProxyModule : Module() {
                             cause ?: error
                         )
                     }
+                    val writeStart = System.nanoTime()
                     FileInputStream(segmentFile).use { input ->
                         input.copyTo(output, 128 * 1024)
                     }
+                    writingNs += System.nanoTime() - writeStart
                     downloadedBytes += segmentFile.length()
                     segmentFile.delete()
                     scheduleNext()
@@ -1843,6 +2199,21 @@ class LocalVideoProxyModule : Module() {
                 }
                 output.fd.sync()
             }
+            val seconds = (System.nanoTime() - startedAt) / 1e9
+            Log.i(
+                "LocalVideoProxy",
+                String.format(
+                    java.util.Locale.ROOT,
+                    "[Perf] HLS %d segments, %.1f MB in %.1f s = %.1f Mbit/s (waiting %.1f s, writing %.1f s, 4 threads, %s)",
+                    snapshot.segments.size,
+                    downloadedBytes / 1e6,
+                    seconds,
+                    if (seconds > 0) downloadedBytes * 8 / 1e6 / seconds else 0.0,
+                    waitingNs / 1e9,
+                    writingNs / 1e9,
+                    server.transportName
+                )
+            )
             return downloadedBytes
         } finally {
             pending.forEach { it.cancel(true) }
@@ -2397,6 +2768,12 @@ class LocalVideoProxyModule : Module() {
                             )
                             val estimatedBytes = estimatedHlsSize(snapshot)
                             durationUs = snapshot.segments.sumOf { it.durationUs }
+                            Log.i(
+                                "LocalVideoProxy",
+                                "[Perf] Cache start: ${snapshot.segments.size} video segments, " +
+                                    "${durationUs / 1_000_000} s of media, separate audio: ${snapshot.externalAudioSegments.isNotEmpty()}, " +
+                                    "transport: ${activeServer.transportName}"
+                            )
                             if (
                                 estimatedBytes != null &&
                                 estimatedBytes + 100L * 1024L * 1024L > cacheDirectory.usableSpace
@@ -2526,28 +2903,43 @@ class LocalVideoProxyModule : Module() {
                                     "phaseProgress" to 0.0
                                 )
                             )
+                            val remuxStartedAt = System.nanoTime()
                             val remuxResult = if (hasExternalAudio) {
                                 val audioFile = audioPartialFile
                                     ?: throw IOException("Separate HLS audio file is missing")
                                 val context = appContext.reactContext?.applicationContext
                                     ?: throw IllegalStateException("ReactContext unavailable")
-                                remuxSeparateHlsTracksToMp4(
+                                convertToMp4(
                                     context,
                                     partialFile,
                                     audioFile,
                                     remuxFile,
-                                    downloadedBytes
+                                    downloadedBytes,
+                                    durationUs
                                 )
                             } else {
                                 val context = appContext.reactContext?.applicationContext
                                     ?: throw IllegalStateException("ReactContext unavailable")
-                                remuxTsToMp4(
+                                convertToMp4(
                                     context,
                                     partialFile,
+                                    null,
                                     remuxFile,
-                                    downloadedBytes
+                                    downloadedBytes,
+                                    durationUs
                                 )
                             }
+                            Log.i(
+                                "LocalVideoProxy",
+                                String.format(
+                                    java.util.Locale.ROOT,
+                                    "[Perf] Conversion to MP4 (%s): %s in %.1f s for %.1f MB",
+                                    remuxResult.method + if (hasExternalAudio) ", separate audio" else ", single TS",
+                                    if (remuxResult.succeeded) "succeeded" else "failed",
+                                    (System.nanoTime() - remuxStartedAt) / 1e9,
+                                    downloadedBytes / 1e6
+                                )
+                            )
                             if (remuxResult.succeeded) {
                                 sourceFile = remuxFile
                                 contentType = "video/mp4"
