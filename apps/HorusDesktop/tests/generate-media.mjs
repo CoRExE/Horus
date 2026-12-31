@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
@@ -65,4 +65,61 @@ ffmpeg([
   join(directory, "segment%02d.mpegts"),
   join(directory, "sample.m3u8"),
 ]);
+
+// Multi-language master shaped like Moviez/uqload: the lowest variant comes
+// first and English is listed first as DEFAULT, while French is wanted.
+// Channel counts tell the tracks apart: English stereo, French mono.
+const hls = (name, args) =>
+  ffmpeg([
+    ...args,
+    "-hls_time",
+    "1",
+    "-hls_list_size",
+    "0",
+    "-hls_segment_filename",
+    join(directory, `${name}%02d.mpegts`),
+    join(directory, `${name}.m3u8`),
+  ]);
+hls("multi-low", [
+  "-i",
+  join(directory, "sample.mp4"),
+  "-vf",
+  "scale=160:90",
+  ...video,
+  "-pix_fmt",
+  "yuv420p",
+  "-g",
+  "10",
+  "-c:a",
+  "copy",
+  ...segmentFilters,
+]);
+for (const [language, frequency, channels] of [
+  ["en", 440, 2],
+  ["fr", 880, 1],
+]) {
+  hls(`audio-${language}`, [
+    "-f",
+    "lavfi",
+    "-i",
+    `sine=frequency=${frequency}:sample_rate=44100:duration=6`,
+    "-ac",
+    String(channels),
+    "-c:a",
+    "aac",
+  ]);
+}
+writeFileSync(
+  join(directory, "multi.m3u8"),
+  [
+    "#EXTM3U",
+    '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio0",NAME="English",LANGUAGE="en",AUTOSELECT=YES,DEFAULT=YES,URI="audio-en.m3u8"',
+    '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio0",NAME="Français",LANGUAGE="fr",AUTOSELECT=NO,DEFAULT=NO,URI="audio-fr.m3u8"',
+    '#EXT-X-STREAM-INF:BANDWIDTH=200000,RESOLUTION=160x90,AUDIO="audio0"',
+    "multi-low.m3u8",
+    '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=320x180,AUDIO="audio0"',
+    "sample.m3u8",
+    "",
+  ].join("\n"),
+);
 console.log(`Fixtures média générées dans ${directory}`);

@@ -159,7 +159,7 @@ test("un téléchargement conserve ses métadonnées, se lit hors ligne et peut 
   expect(invoke).toHaveBeenCalledWith(
     "download_media",
     expect.objectContaining({
-      source: { url: stream.url, headers: {} },
+      source: { url: stream.url, headers: {}, audio: "fr" },
       metadata: expect.objectContaining({ media, episode, language: "VF" }),
     }),
   );

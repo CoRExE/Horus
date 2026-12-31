@@ -136,7 +136,7 @@ async fn run_download(
     let id = Uuid::parse_str(&id)
         .map_err(|_| "Identifiant invalide")?
         .to_string();
-    let (cancel, cancelled) = oneshot::channel();
+    let (cancel, mut cancelled) = oneshot::channel();
     let mut download = {
         let mut running = jobs.0.lock().map_err(|e| e.to_string())?;
         if jobs.1.load(std::sync::atomic::Ordering::SeqCst) {
@@ -160,7 +160,11 @@ async fn run_download(
         }
     };
     let result = async {
-        let mut command = relay::ffmpeg_command(&state.local_url(&relay_id))?;
+        // Reading an HLS master can wait on a slow source: keep it cancellable.
+        let mut command = tokio::select! {
+            command = relay::ffmpeg_for(state, &relay_id) => command?,
+            _ = &mut cancelled => return Err("Téléchargement annulé".into()),
+        };
         command.args(["-loglevel", "info", "-nostats", "-movflags", "+faststart", "-progress", "pipe:1", "-f", "mp4", "-y"])
             .arg(&partial).stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = command.spawn().map_err(|_| "Impossible de démarrer FFmpeg pour le téléchargement")?;
@@ -199,7 +203,7 @@ async fn run_download(
         });
         let status = tokio::select! {
             result = child.wait() => result.map_err(|_| "Impossible de suivre le téléchargement".to_string()),
-            _ = cancelled => { let _ = child.kill().await; Err("Téléchargement annulé".into()) }
+            _ = &mut cancelled => { let _ = child.kill().await; Err("Téléchargement annulé".into()) }
         };
         let _ = progress.await;
         let _ = errors.await;
@@ -316,6 +320,7 @@ mod tests {
         let source = |name: &str| MediaSource {
             url: format!("http://127.0.0.1:{port}/{name}"),
             headers: HashMap::from([("X-Horus-Fixture".into(), "required".into())]),
+            audio: None,
         };
 
         let external = TestDirectory(directory.0.join("external"));
@@ -404,6 +409,32 @@ mod tests {
         assert_eq!(transport.len() % 188, 0);
         assert!(transport.chunks(188).all(|packet| packet[0] == 0x47));
         state.release(&bridge_id).await;
+
+        // Multi-language master: English listed first as default, French wanted.
+        let french = MediaSource { audio: Some("fr".into()), ..source("multi.m3u8") };
+        let relayed = state.register(french.clone()).await.unwrap();
+        let master = state.client.get(state.local_url(&relayed)).send().await.unwrap().text().await.unwrap();
+        let audio: Vec<&str> = master.lines().filter(|line| line.contains("TYPE=AUDIO")).collect();
+        assert!(audio[0].contains("LANGUAGE=\"fr\"") && audio[0].contains("DEFAULT=YES"), "{master}");
+        assert!(audio[1].contains("LANGUAGE=\"en\"") && audio[1].contains("DEFAULT=NO"), "{master}");
+        state.release(&relayed).await;
+        let multi = run_download(Uuid::new_v4().to_string(), french, serde_json::Value::Null, &state, &jobs, |_| {})
+            .await
+            .expect("multi.m3u8");
+        // FFmpeg lists the output streams on stderr ("Stream #0:1(fra): Audio: …").
+        let probe = tokio::process::Command::new(relay::ffmpeg_path().unwrap())
+            .args(["-hide_banner", "-i"])
+            .arg(multi.file_path.as_ref().unwrap())
+            .output()
+            .await
+            .unwrap();
+        let listing = String::from_utf8_lossy(&probe.stderr);
+        let streams: Vec<&str> = listing.lines().filter(|line| line.trim_start().starts_with("Stream #0:")).collect();
+        assert_eq!(streams.len(), 3, "{listing}");
+        assert!(streams[0].contains("Video") && streams[0].contains("320x180"), "best variant: {listing}");
+        assert!(streams[1].contains("(fra)") && streams[1].contains("mono") && streams[1].contains("(default)"), "{listing}");
+        assert!(streams[2].contains("(eng)") && streams[2].contains("stereo") && !streams[2].contains("(default)"), "{listing}");
+        storage::remove(&state.downloads, &multi.id).unwrap();
 
         let failed_id = Uuid::new_v4().to_string();
         assert!(run_download(

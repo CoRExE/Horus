@@ -352,7 +352,7 @@ test("un lot résout les sources une à une, déduplique et ignore une langue ma
   await waitFor(() => expect(calls).toHaveLength(2));
   expect(getStreams.mock.calls.map(call => call[0])).toEqual(["1", "2", "3"]);
   expect(callbacks.setError).toHaveBeenCalledWith(expect.stringContaining("Aucun serveur disponible en VF"));
-  expect(invoke).toHaveBeenCalledWith("download_media", expect.objectContaining({ source: { url: "https://fixture.invalid/3", headers: {} } }));
+  expect(invoke).toHaveBeenCalledWith("download_media", expect.objectContaining({ source: { url: "https://fixture.invalid/3", headers: {}, audio: "fr" } }));
   await act(async () => calls[1].resolve(item("three")));
 });
 

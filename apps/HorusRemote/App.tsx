@@ -9,6 +9,7 @@ import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useImmersiveNavigation } from './services/immersiveNavigation';
 import { runDownloadBatch } from './services/downloadBatch';
+import { isEpisodeOffline, offlineItemFromTvCache } from './services/tvOfflineKeep';
 import { historyMediaKey, historyResumeAt, resumeHistoryOnRemote } from './services/history';
 import { HorusHistory } from './components/HorusHistory';
 
@@ -367,6 +368,35 @@ export default function App() {
       else if (activeDlnaDevice) await dlnaController.seek(activeDlnaDevice.controlUrl, position);
     });
 
+  /**
+   * Moves media cached for the TV into the offline library, so a failed or
+   * stopped cast does not throw away a complete download. Skipped when this
+   * episode is already offline: replacing it would orphan the previous file.
+   */
+  const keepCachedForOffline = async (
+    cacheId: string,
+    context: PlaybackContext,
+    language: string,
+    stream: Stream,
+  ) => {
+    if (Platform.OS !== 'android') return false;
+    const target = {
+      media: context.media,
+      episode: context.episode,
+      title: formatRemoteMediaTitle(context.media, context.episode),
+    };
+    // Replacing an existing entry would orphan its file: keep the cache temporary.
+    if (isEpisodeOffline(useUserStore.getState().offlineMedia, target, inferProviderId)) return false;
+    try {
+      await LocalVideoProxy.persistCachedMedia(cacheId);
+    } catch (error) {
+      console.warn('[Offline] Could not keep the TV download:', error);
+      return false;
+    }
+    addOfflineMedia(offlineItemFromTvCache(cacheId, target, language, stream));
+    return true;
+  };
+
   const playOnSelectedRemote = async (
     streams: Stream[],
     language: string,
@@ -402,6 +432,7 @@ export default function App() {
       for (const stream of orderedStreams) {
         let candidate = stream;
         let cacheId: string | undefined;
+        let keptOffline = false;
         let startedRemotely = false;
         let fallbackReason: string | undefined;
         try {
@@ -417,6 +448,9 @@ export default function App() {
             if (cached.remoteStartError) {
               console.warn('[DLNA] Native start failed; retrying from JavaScript:', cached.remoteStartError);
             }
+            if (cacheCancelledRef.current) throw new Error(REMOTE_CACHE_CANCELLED);
+            // The proxy keeps serving it from the offline library under the same id.
+            keptOffline = await keepCachedForOffline(cacheId, context, language, candidate);
           }
 
           if (castSession) {
@@ -434,7 +468,7 @@ export default function App() {
           break;
         } catch (error) {
           lastError = error;
-          if (cacheId) {
+          if (cacheId && !keptOffline) {
             await dlnaController.removeCachedMedia(cacheId).catch(console.error);
           }
           if (cacheCancelledRef.current) {
