@@ -124,6 +124,60 @@ const playerPath = (target: MoviezTarget) => target.type === 'tv'
   ? `/serie/${target.tmdbId}/${target.season}/${target.episode}?lang=${target.language}`
   : `/${target.tmdbId}?lang=${target.language}`;
 
+/** Total of the #EXTINF durations of a media playlist, in seconds. */
+export const playlistDuration = (playlist: string): number =>
+  playlist.split(/\r?\n/).reduce((total, line) => {
+    const match = line.match(/^#EXTINF:\s*([\d.]+)/);
+    return match ? total + (Number.parseFloat(match[1]) || 0) : total;
+  }, 0);
+
+const hlsAttribute = (line: string, name: string) =>
+  line.match(new RegExp(`(?:^|[:,])${name}=(?:"([^"]*)"|([^,]*))`))?.slice(1).find(value => value !== undefined);
+
+const isFrench = (language?: string) => /^(fr|fra|fre)(-|$)/i.test(language ?? '');
+
+/**
+ * The audio rendition a player picks for this language (French for VF, the
+ * original language otherwise) and the first video variant, as absolute URLs.
+ * Null when the master has no separate audio renditions to compare.
+ */
+export const audioCheckTargets = (
+  master: string,
+  masterUrl: string,
+  language: MoviezLanguage
+): { audio: string; video: string } | null => {
+  const lines = master.split(/\r?\n/).map(line => line.trim());
+  const renditions = lines
+    .filter(line => line.startsWith('#EXT-X-MEDIA:') && hlsAttribute(line, 'TYPE') === 'AUDIO')
+    .map(line => ({
+      language: hlsAttribute(line, 'LANGUAGE'),
+      uri: hlsAttribute(line, 'URI'),
+      isDefault: hlsAttribute(line, 'DEFAULT') === 'YES',
+    }))
+    .filter(rendition => rendition.uri);
+  const variant = lines.findIndex(line => line.startsWith('#EXT-X-STREAM-INF'));
+  const videoUri = variant >= 0 ? lines.slice(variant + 1).find(line => line && !line.startsWith('#')) : undefined;
+  if (!renditions.length || !videoUri) return null;
+  const audio = (language === 'vf'
+    ? renditions.find(rendition => isFrench(rendition.language))
+    : renditions.find(rendition => rendition.language && !isFrench(rendition.language)))
+    ?? renditions.find(rendition => rendition.isDefault) ?? renditions[0];
+  return { audio: new URL(audio.uri!, masterUrl).href, video: new URL(videoUri, masterUrl).href };
+};
+
+/** Audio shorter than the video by more than this share and this many seconds is a truncated upload. */
+const MIN_AUDIO_SHARE = 0.9;
+const MIN_AUDIO_GAP_SECONDS = 120;
+
+export const isAudioTruncated = (audioSeconds: number, videoSeconds: number) =>
+  audioSeconds > 0 && videoSeconds > 0 &&
+  audioSeconds < videoSeconds * MIN_AUDIO_SHARE && videoSeconds - audioSeconds > MIN_AUDIO_GAP_SECONDS;
+
+const formatDuration = (seconds: number) => {
+  const minutes = Math.round(seconds / 60);
+  return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}` : `${minutes} min`;
+};
+
 const isHttpStatus = (error: unknown, status: number) =>
   axios.isAxiosError(error) && error.response?.status === status;
 
@@ -191,9 +245,38 @@ export class MoviezProvider implements HorusProvider {
    * Moviez can hand out a link whose uqload file is gone (404 on every try,
    * observed on 26/12/2026): read the master playlist before offering it.
    */
-  private async verifyManifest(url: string) {
+  private async verifyManifest(url: string): Promise<string> {
     const { data } = await this.manifestHttp.get(url, { responseType: 'text', headers: { Accept: '*/*' } });
     if (!String(data).trimStart().startsWith('#EXTM3U')) throw new Error('Manifeste Moviez invalide');
+    return String(data);
+  }
+
+  /**
+   * Some uqload files have a separate audio track that stops long before the
+   * video (Harry Potter and the Goblet of Fire, VF: 41 min of audio for 2 h 37
+   * of video, observed on 31/12/2026). Players freeze where the audio ends, so
+   * such a file is refused and the next source is used. When the playlists
+   * cannot be read, the stream is kept.
+   */
+  private async verifyAudioLength(master: string, url: string, language: MoviezLanguage) {
+    const targets = audioCheckTargets(master, url, language);
+    if (!targets) return;
+    let audioSeconds: number;
+    let videoSeconds: number;
+    try {
+      const [audio, video] = await Promise.all([targets.audio, targets.video].map(playlist =>
+        this.manifestHttp.get(playlist, { responseType: 'text', headers: { Accept: '*/*' } })));
+      audioSeconds = playlistDuration(String(audio.data));
+      videoSeconds = playlistDuration(String(video.data));
+    } catch {
+      return;
+    }
+    if (isAudioTruncated(audioSeconds, videoSeconds)) {
+      throw new Error(
+        `Piste audio incomplète chez l’hébergeur (${formatDuration(audioSeconds)} de son ` +
+        `pour ${formatDuration(videoSeconds)} de vidéo)`
+      );
+    }
   }
 
   private async resolveStream(target: MoviezTarget): Promise<Stream> {
@@ -209,7 +292,8 @@ export class MoviezProvider implements HorusProvider {
       if (!player) throw new Error('Langue ou épisode indisponible sur Moviez');
       url = await this.exchange(target, player.token);
     }
-    await this.verifyManifest(url);
+    const master = await this.verifyManifest(url);
+    await this.verifyAudioLength(master, url, target.language);
     return {
       url,
       language: target.language.toUpperCase(),
@@ -312,7 +396,12 @@ export class MoviezProvider implements HorusProvider {
       files.add(file);
       return [result.value];
     });
-    if (streams.length === 0) throw new Error('Aucun flux Moviez n’a pu être obtenu');
+    if (streams.length === 0) {
+      // Name a truncated upload rather than a generic failure.
+      const truncated = resolved.find((result): result is PromiseRejectedResult =>
+        result.status === 'rejected' && String(result.reason?.message).startsWith('Piste audio incomplète'));
+      throw truncated?.reason ?? new Error('Aucun flux Moviez n’a pu être obtenu');
+    }
     return streams;
   }
 }
