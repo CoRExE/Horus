@@ -827,13 +827,15 @@ class LocalVideoProxyServer(
                 MIME_PLAINTEXT,
                 "Missing cache identifier"
             )
-        val file = findCachedMedia(id)
+        findCachedMedia(id)?.let { return serveMediaFile(session, it, cachedContentType(it)) }
+        // A TV download kept offline keeps answering its cache URL.
+        val kept = findOfflineMedia(id)
             ?: return newFixedLengthResponse(
                 Response.Status.NOT_FOUND,
                 MIME_PLAINTEXT,
                 "Cached media not found"
             )
-        return serveMediaFile(session, file, cachedContentType(file))
+        return serveMediaFile(session, kept, persistedContentTypes[id] ?: "video/mp4")
     }
 
     private fun serveOfflineMedia(session: IHTTPSession): Response {
@@ -1008,8 +1010,13 @@ class LocalVideoProxyServer(
             } else if (trimmed.startsWith("#EXT-X-KEY:") && !trimmed.contains("METHOD=NONE")) {
                 unsupportedEncryption = true
             } else if (trimmed.startsWith("#EXT-X-MAP:")) {
+    // Content type of media moved from the cache while a TV may still read it
+    // under its cache URL; the offline file name no longer has its extension.
+    private val persistedContentTypes = java.util.concurrent.ConcurrentHashMap<String, String>()
+
                 usesFragmentedMp4 = true
             } else if (trimmed.startsWith("#EXT-X-MEDIA-SEQUENCE:")) {
+        persistedContentTypes[id] = cachedContentType(source)
                 mediaSequence = trimmed.substringAfter(":").trim().toLongOrNull() ?: 0L
             } else if (trimmed.startsWith("#EXT-X-TARGETDURATION:")) {
                 val targetDurationSeconds = trimmed.substringAfter(":").trim().toDoubleOrNull()
