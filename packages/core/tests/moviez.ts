@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import axios, { AxiosAdapter, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import {
+  audioCheckTargets,
   decodeMoviezToken,
+  isAudioTruncated,
   isUsableMoviezHls,
+  playlistDuration,
   MoviezProvider,
   readMoviezPlayer,
 } from '../src/providers/Moviez';
@@ -30,6 +33,8 @@ export async function testMoviez() {
   const exchanges: Exchange[] = [];
   // uqload files whose master playlist is gone or is not a playlist.
   const manifests = new Map<string, number | string>();
+  // Other uqload playlists (audio renditions, video variants), keyed by path.
+  const playlists = new Map<string, number | string>();
 
   const fail = (config: InternalAxiosRequestConfig, status: number): never => {
     const response = { data: 'error', status, statusText: 'Error', headers: {}, config };
@@ -51,6 +56,11 @@ export async function testMoviez() {
       if (queued?.length) fail(config, queued.shift()!);
       assert.ok(streams.has(key), `Unexpected stream exchange: ${key}`);
       return { data: streams.get(key), status: 200, statusText: 'OK', headers: {}, config };
+    }
+    if (url.startsWith('https://strm5.uqload.vc/') && playlists.has(new URL(url).pathname)) {
+      const playlist = playlists.get(new URL(url).pathname)!;
+      if (typeof playlist === 'number') fail(config, playlist);
+      return { data: playlist, status: 200, statusText: 'OK', headers: {}, config };
     }
     if (url.startsWith('https://strm5.uqload.vc/')) {
       const file = new URL(url).pathname.split('/')[4];
@@ -245,6 +255,59 @@ export async function testMoviez() {
     assert.equal(isUsableMoviezHls('https://strm5.uqload.vc/v/a/n.mp4'), false);
     assert.equal(isUsableMoviezHls('https://strm5.uqload.vc/ads/master.m3u8'), false);
     assert.equal(isUsableMoviezHls(undefined), false);
+    // A separate audio track far shorter than the video is a truncated upload:
+    // that language is skipped and the next one is offered.
+    const media = (segments: number, seconds = 5) =>
+      `#EXTM3U\n#EXT-X-TARGETDURATION:${seconds}\n` +
+      Array.from({ length: segments }, (_, index) => `#EXTINF:${seconds.toFixed(3)},\nseg-${index}.ts\n`).join('') +
+      '#EXT-X-ENDLIST\n';
+    const multiLanguage = (file: string) =>
+      '#EXTM3U\n' +
+      `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio0",NAME="English",LANGUAGE="en",AUTOSELECT=YES,DEFAULT=YES,URI="https://strm5.uqload.vc/hls2/01/02501/${file}/index-a1.m3u8?t=sig"\n` +
+      `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio0",NAME="Français",LANGUAGE="fr",AUTOSELECT=NO,DEFAULT=NO,URI="https://strm5.uqload.vc/hls2/01/02501/${file}/index-a2.m3u8?t=sig"\n` +
+      '#EXT-X-STREAM-INF:BANDWIDTH=555370,RESOLUTION=640x360,AUDIO="audio0"\n' +
+      `https://strm5.uqload.vc/hls2/01/02501/${file}/index-v1.m3u8?t=sig\n`;
+    pages.set(`${origin}/api/check/674`, { available: true, detectedType: 'movie', tmdb_id: 674,
+      title: 'Harry Potter et la Coupe de feu', languages: ['vf', 'vostfr'] });
+    film('674', 'Harry Potter et la Coupe de feu', { vf: 'hp_vf', vostfr: 'hp_vostfr' });
+    manifests.set('hp_vf', multiLanguage('hp_vf'));
+    playlists.set('/hls2/01/02501/hp_vf/index-v1.m3u8', media(1884));
+    playlists.set('/hls2/01/02501/hp_vf/index-a1.m3u8', media(503));
+    playlists.set('/hls2/01/02501/hp_vf/index-a2.m3u8', media(503));
+    const goblet = await provider.getStreams('vidzy::movie::674', undefined, { type: 'movie' });
+    assert.deepEqual(goblet.map(stream => stream.language), ['VOSTFR'], 'Truncated VF audio is skipped');
+
+    // Only the French track counts for VF: a complete French track is kept.
+    playlists.set('/hls2/01/02501/hp_vf/index-a2.m3u8', media(1880));
+    const repaired = await provider.getStreams('vidzy::movie::674', undefined, { type: 'movie' });
+    assert.deepEqual(repaired.map(stream => stream.language), ['VF', 'VOSTFR']);
+
+    // Unreadable audio playlists do not block playback.
+    playlists.set('/hls2/01/02501/hp_vf/index-a2.m3u8', 503);
+    const unreadable = await provider.getStreams('vidzy::movie::674', undefined, { type: 'movie' });
+    assert.deepEqual(unreadable.map(stream => stream.language), ['VF', 'VOSTFR']);
+
+    // With every language truncated, the error says why.
+    playlists.set('/hls2/01/02501/hp_vf/index-a2.m3u8', media(503));
+    manifests.set('hp_vostfr', multiLanguage('hp_vostfr'));
+    playlists.set('/hls2/01/02501/hp_vostfr/index-v1.m3u8', media(1884));
+    playlists.set('/hls2/01/02501/hp_vostfr/index-a1.m3u8', media(503));
+    await assert.rejects(
+      provider.getStreams('vidzy::movie::674', undefined, { type: 'movie' }),
+      /Piste audio incomplète chez l’hébergeur \(42 min de son pour 2 h 37 de vidéo\)/
+    );
+
+    // Helpers.
+    assert.equal(playlistDuration(media(3, 4.5)), 13.5);
+    assert.equal(isAudioTruncated(2512, 9425), true);
+    assert.equal(isAudioTruncated(9400, 9425), false, 'A few seconds short is normal');
+    assert.equal(isAudioTruncated(500, 600), false, 'Under two minutes of gap is tolerated');
+    assert.equal(isAudioTruncated(0, 9425), false, 'An empty reading is not a verdict');
+    const master = multiLanguage('x');
+    assert.ok(audioCheckTargets(master, hls('x'), 'vf')!.audio.endsWith('/x/index-a2.m3u8?t=sig'));
+    assert.ok(audioCheckTargets(master, hls('x'), 'vostfr')!.audio.endsWith('/x/index-a1.m3u8?t=sig'));
+    assert.equal(audioCheckTargets('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8\n', hls('x'), 'vf'), null,
+      'Muxed audio is not checked');
   } finally {
     axios.defaults.adapter = originalAdapter;
   }
