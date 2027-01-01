@@ -69,6 +69,58 @@ export function sortStreamLanguages(languages: string[]): string[] {
   });
 }
 
+/** Versions a user can prefer in the settings, in the default order. */
+export const STREAM_LANGUAGE_CHOICES = ['VF', 'VOSTFR', 'VO'] as const;
+export type PreferredStreamLanguage = typeof STREAM_LANGUAGE_CHOICES[number];
+
+const LANGUAGE_FALLBACKS: Record<PreferredStreamLanguage, PreferredStreamLanguage[]> = {
+  VF: ['VF', 'VOSTFR', 'VO'],
+  VOSTFR: ['VOSTFR', 'VO', 'VF'],
+  VO: ['VO', 'VOSTFR', 'VF'],
+};
+
+export const isPreferredStreamLanguage = (value: unknown): value is PreferredStreamLanguage =>
+  typeof value === 'string' && (STREAM_LANGUAGE_CHOICES as readonly string[]).includes(value);
+
+/**
+ * The version to preselect among those offered: the preferred one, else the
+ * closest (original audio before French audio for VO/VOSTFR fans), else the
+ * first in the usual order.
+ */
+export function pickStreamLanguage(available: string[], preferred?: string): string | undefined {
+  const sorted = sortStreamLanguages(available);
+  const wanted = normalizeStreamLanguage(preferred);
+  const order = isPreferredStreamLanguage(wanted) ? LANGUAGE_FALLBACKS[wanted] : LANGUAGE_FALLBACKS.VF;
+  for (const language of order) {
+    const match = sorted.find(item => normalizeStreamLanguage(item) === language);
+    if (match) return match;
+  }
+  return sorted[0];
+}
+
+/**
+ * Audio rendition wanted in a multi-language HLS master for this version:
+ * French for VF, the original language for VO/VOSTFR, none otherwise.
+ */
+export function wantedAudioLanguage(language?: string): 'fr' | 'orig' | null {
+  const normalized = normalizeStreamLanguage(language);
+  if (normalized === 'VF') return 'fr';
+  if (normalized === 'VO' || normalized === 'VOSTFR') return 'orig';
+  return null;
+}
+
+const isFrenchAudio = (language?: string) => /^(fr|fra|fre)(-|$)/i.test(language ?? '');
+
+/**
+ * Index of the audio track to play for the wanted audio among a player's
+ * tracks (by language code), or -1 to keep the player's choice.
+ */
+export function chooseAudioTrack(languages: (string | undefined)[], wanted: 'fr' | 'orig' | null): number {
+  if (wanted === 'fr') return languages.findIndex(language => isFrenchAudio(language));
+  if (wanted === 'orig') return languages.findIndex(language => !!language && !isFrenchAudio(language));
+  return -1;
+}
+
 export function sortStreamsForRemotePlayback(streams: Stream[]): Stream[] {
   return streams
     .map((stream, index) => ({ stream, index }))

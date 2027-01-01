@@ -4,6 +4,7 @@ import { HUD, hudStyles, FONT } from './hud/theme';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { CatalogSettings } from './CatalogSettings';
 import { AccentSettings } from './AccentSettings';
+import { LanguageSettings } from './LanguageSettings';
 import type { useReleaseUpdates } from '../hooks/useReleaseUpdates';
 
 type Updates = ReturnType<typeof useReleaseUpdates>;
@@ -24,6 +25,7 @@ export function ReleaseSettings({ visible, onClose, updates }: { visible: boolea
       <ScrollView>
         <Text accessibilityRole="header" style={styles.title}>Paramètres</Text>
         <AccentSettings />
+        <LanguageSettings />
         <CatalogSettings visible={visible} />
         <Text style={styles.text}>HorusRemote · {updates.version}</Text>
         <TouchableOpacity accessibilityRole="button" disabled={!updates.enabled || updates.result.kind === 'checking'} onPress={() => void updates.check()} style={styles.button}>

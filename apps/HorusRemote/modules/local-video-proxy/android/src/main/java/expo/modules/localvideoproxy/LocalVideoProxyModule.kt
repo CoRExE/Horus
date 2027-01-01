@@ -101,6 +101,61 @@ data class MediaFileInspection(
     val durationUs: Long
 )
 
+/*
+ * Audio language of multi-language HLS masters. Moviez/uqload masters often
+ * mark English as the default rendition even for a VF stream, so the wanted
+ * one ("fr" for VF, "orig" for VO/VOSTFR; same rules as the Desktop relay) is
+ * picked explicitly.
+ */
+private fun hlsAttribute(line: String, name: String): String? =
+    Regex("""(?:^|[:,])$name=(?:"([^"]*)"|([^,]*))""").find(line)?.let { match ->
+        match.groupValues[1].ifEmpty { match.groupValues[2] }.ifEmpty { null }
+    }
+
+private fun isFrenchLanguage(language: String?): Boolean =
+    language != null && Regex("""^(fr|fra|fre)(-|$)""", RegexOption.IGNORE_CASE).containsMatchIn(language)
+
+/** Index of the rendition matching the wanted audio, or null when none matches. */
+internal fun chooseHlsAudio(languages: List<String?>, wanted: String?): Int? = when (wanted) {
+    "fr" -> languages.indexOfFirst { isFrenchLanguage(it) }
+    "orig" -> languages.indexOfFirst { !it.isNullOrBlank() && !isFrenchLanguage(it) }
+    else -> -1
+}.takeIf { it >= 0 }
+
+private fun setHlsFlag(line: String, name: String, value: Boolean): String {
+    val text = if (value) "YES" else "NO"
+    val existing = Regex("""([:,])$name=(YES|NO)""")
+    return if (existing.containsMatchIn(line)) existing.replace(line) { "${it.groupValues[1]}$name=$text" }
+    else "$line,$name=$text"
+}
+
+/**
+ * Rewrites a master playlist so the wanted audio comes first in each group and
+ * is the only default. Unchanged when no rendition matches.
+ */
+internal fun preferHlsAudio(playlist: String, wanted: String?): String {
+    if (wanted == null) return playlist
+    val lines = playlist.split("\n").toMutableList()
+    val renditions = lines.indices.filter { index ->
+        val line = lines[index].trim()
+        line.startsWith("#EXT-X-MEDIA:") && hlsAttribute(line, "TYPE") == "AUDIO"
+    }
+    for ((_, group) in renditions.groupBy { hlsAttribute(lines[it].trim(), "GROUP-ID").orEmpty() }) {
+        val chosen = chooseHlsAudio(group.map { hlsAttribute(lines[it].trim(), "LANGUAGE") }, wanted) ?: continue
+        group.forEachIndexed { position, index ->
+            val isChosen = position == chosen
+            var line = setHlsFlag(lines[index], "DEFAULT", isChosen)
+            if (isChosen) line = setHlsFlag(line, "AUTOSELECT", true)
+            lines[index] = line
+        }
+        // Players that ignore DEFAULT take the first rendition of the group.
+        val first = group.first()
+        val target = group[chosen]
+        if (first != target) lines[first] = lines[target].also { lines[target] = lines[first] }
+    }
+    return lines.joinToString("\n")
+}
+
 /** Sequential reader over a file, for Media3 extractors. */
 @UnstableApi
 private class FileDataReader(file: File, position: Long) : DataReader, Closeable {
@@ -1157,7 +1212,9 @@ class LocalVideoProxyServer(
         userAgent: String,
         depth: Int = 0,
         maxHeight: Int = 1080,
-        selectedVariant: HlsVariant? = null
+        selectedVariant: HlsVariant? = null,
+        /** "fr", "orig" or null (the playlist's default rendition). */
+        audioLanguage: String? = null
     ): HlsPlaylistSnapshot {
         require(depth < 6) { "Too many nested HLS playlists" }
         requireHttpUrl(playlistUrl)
@@ -1179,7 +1236,8 @@ class LocalVideoProxyServer(
 
         val segments = mutableListOf<HlsSegment>()
         val variants = mutableListOf<HlsVariant>()
-        val audioGroups = mutableMapOf<String, Pair<String, Boolean>>()
+        // Every audio rendition of each group, in playlist order: (URL, default, language).
+        val audioGroups = mutableMapOf<String, MutableList<Triple<String, Boolean, String?>>>()
         var pendingVariant: HlsVariant? = null
         var unsupportedEncryption = false
         var usesFragmentedMp4 = false
@@ -1203,11 +1261,11 @@ class LocalVideoProxyServer(
                 val isDefault = Regex("""(?:^|,)DEFAULT=YES(?:,|$)""")
                     .containsMatchIn(attributes)
                 if (!groupId.isNullOrBlank() && !uri.isNullOrBlank()) {
-                    val existing = audioGroups[groupId]
-                    if (existing == null || (isDefault && !existing.second)) {
-                        audioGroups[groupId] =
-                            resolvePlaylistUri(playlistUrl, uri) to isDefault
-                    }
+                    audioGroups.getOrPut(groupId) { mutableListOf() } += Triple(
+                        resolvePlaylistUri(playlistUrl, uri),
+                        isDefault,
+                        hlsAttribute(attributes, "LANGUAGE")
+                    )
                 }
             } else if (trimmed.startsWith("#EXT-X-STREAM-INF:")) {
                 val attributes = trimmed.substringAfter(":")
@@ -1288,10 +1346,16 @@ class LocalVideoProxyServer(
                 maxHeight,
                 selectedVariant
             )
-            val audioPlaylistUrl = selectedVariant.audioGroupId
-                ?.let(audioGroups::get)
+            val renditions = selectedVariant.audioGroupId?.let(audioGroups::get)
+            val audioPlaylistUrl = renditions
+                ?.let { group ->
+                    chooseHlsAudio(group.map { it.third }, audioLanguage)?.let(group::get)
+                        ?: group.firstOrNull { it.second }
+                        ?: group.firstOrNull()
+                }
                 ?.first
                 ?: return videoSnapshot
+            Log.d("LocalVideoProxy", "Selected HLS audio ${renditions.firstOrNull { it.first == audioPlaylistUrl }?.third ?: "?"} (wanted: ${audioLanguage ?: "default"})")
             val audioSnapshot = fetchHlsSnapshot(
                 audioPlaylistUrl,
                 referer,
@@ -1334,6 +1398,7 @@ class LocalVideoProxyServer(
         val userAgent = params["userAgent"]?.get(0)
             ?.takeIf { it.length in 1..512 }
             ?: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        val audioLanguage = params["audio"]?.get(0)?.takeIf { it == "fr" || it == "orig" }
 
         if (!isAuthorized(session)) {
             return newFixedLengthResponse(Response.Status.UNAUTHORIZED, MIME_PLAINTEXT, "Unauthorized")
@@ -1376,7 +1441,7 @@ class LocalVideoProxyServer(
                         "Upstream response is not an HLS playlist"
                     }
                     val rewritten = rewriteHlsPlaylist(
-                        playlist,
+                        preferHlsAudio(playlist, audioLanguage),
                         targetUrlStr,
                         referer,
                         origin,
@@ -2711,8 +2776,10 @@ class LocalVideoProxyModule : Module() {
             origin: String?,
             requestedUserAgent: String?,
             requestedMaxHeight: Int?,
+            // DLNA start (controlUrl, title, imageUrl) and audioLanguage ("fr" or "orig").
             dlnaOptions: Map<String, String>?,
             promise: Promise ->
+            val audioLanguage = dlnaOptions?.get("audioLanguage")
             synchronized(this@LocalVideoProxyModule) {
                 if (cacheThread?.isAlive == true) {
                     promise.reject(
@@ -2764,7 +2831,8 @@ class LocalVideoProxyModule : Module() {
                                 userAgent,
                                 maxHeight = requestedMaxHeight
                                     ?.coerceIn(360, 1080)
-                                    ?: 720
+                                    ?: 720,
+                                audioLanguage = audioLanguage?.takeIf { it == "fr" || it == "orig" }
                             )
                             val estimatedBytes = estimatedHlsSize(snapshot)
                             durationUs = snapshot.segments.sumOf { it.durationUs }

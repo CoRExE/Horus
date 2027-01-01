@@ -1,7 +1,7 @@
 /**
  * Service pour contrôler un appareil DLNA / UPnP via SOAP
  */
-import { formatDlnaTime, inferStreamFormat, Stream } from '@horus/core';
+import { formatDlnaTime, inferStreamFormat, Stream, wantedAudioLanguage } from '@horus/core';
 import { readDlnaTime } from './dlnaPosition';
 import { XMLParser } from 'fast-xml-parser';
 import LocalVideoProxy from '../modules/local-video-proxy/src/LocalVideoProxyModule';
@@ -139,7 +139,7 @@ const getContentType = (url: string, explicitContentType?: string) => {
 };
 
 const prepareRemoteStream = async (
-  stream: Pick<Stream, 'url' | 'format' | 'contentType' | 'headers'>,
+  stream: Pick<Stream, 'url' | 'format' | 'contentType' | 'headers'> & Partial<Pick<Stream, 'language'>>,
   options: { bridgeHls?: boolean; preserveHls?: boolean; keepAlive?: boolean } = {}
 ) => {
   const videoUrl = stream.url;
@@ -149,10 +149,15 @@ const prepareRemoteStream = async (
   const userAgent = headers?.['User-Agent'] || headers?.['user-agent'];
   const format = inferStreamFormat(stream);
   const bridgeHls = options.bridgeHls ?? true;
+  const audio = format === 'hls' ? wantedAudioLanguage(stream.language) : null;
 
   // La plupart des renderers DLNA ne savent pas lire un manifeste HLS.
   // Même sans Referer, le téléphone transforme donc le HLS en MPEG-TS continu.
-  const requiresProxy = (format === 'hls' && bridgeHls) || Boolean(referer || origin || userAgent);
+  // A Chromecast reading the HLS itself would take the master's default audio
+  // (often English on multi-language sources): the proxy marks the wanted one.
+  const requiresProxy = (format === 'hls' && bridgeHls) ||
+    (format === 'hls' && !bridgeHls && audio !== null) ||
+    Boolean(referer || origin || userAgent);
   if (!requiresProxy) {
     return {
       url: videoUrl,
@@ -176,6 +181,7 @@ const prepareRemoteStream = async (
   if (referer) queryValues.referer = referer;
   if (origin) queryValues.origin = origin;
   if (userAgent) queryValues.userAgent = userAgent;
+  if (audio) queryValues.audio = audio;
   const query = new URLSearchParams(queryValues);
 
   return {
@@ -209,6 +215,7 @@ export const dlnaController = {
     ).catch(error => {
       console.warn('[Notification] Unable to show cache preparation', error);
     });
+    const audio = format === 'hls' ? wantedAudioLanguage(stream.language) : null;
     const cached = await LocalVideoProxy.cacheMedia(
       stream.url,
       format,
@@ -216,13 +223,16 @@ export const dlnaController = {
       origin,
       userAgent,
       maxHeight,
-      dlnaControlUrl
-        ? {
-            controlUrl: dlnaControlUrl,
-            ...(notification?.title ? { title: notification.title } : {}),
-            ...(notification?.imageUrl ? { imageUrl: notification.imageUrl } : {}),
-          }
-        : undefined
+      {
+        ...(dlnaControlUrl
+          ? {
+              controlUrl: dlnaControlUrl,
+              ...(notification?.title ? { title: notification.title } : {}),
+              ...(notification?.imageUrl ? { imageUrl: notification.imageUrl } : {}),
+            }
+          : {}),
+        ...(audio ? { audioLanguage: audio } : {}),
+      }
     );
     const query = new URLSearchParams({
       token,

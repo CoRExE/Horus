@@ -14,7 +14,7 @@ import { historyMediaKey, historyResumeAt, resumeHistoryOnRemote } from './servi
 import { HorusHistory } from './components/HorusHistory';
 
 // Imports de notre librairie locale @horus/core
-import { AnimeSamaProvider, MoviezProvider, SearchResult, CatalogState, catalogTmdbId, fetchCatalogDetails, Episode, Stream, ProviderId, HorusProvider, formatRemoteMediaTitle, groupLibraryMedia, watchedMediaKey, groupStreamsByLanguage, inferStreamFormat, isVidzyEpisodeForMedia, normalizeStreamLanguage, selectPlaybackDuration, sortStreamLanguages, sortStreamsForRemotePlayback } from '@horus/core';
+import { AnimeSamaProvider, MoviezProvider, SearchResult, CatalogState, catalogTmdbId, fetchCatalogDetails, Episode, Stream, ProviderId, HorusProvider, formatRemoteMediaTitle, groupLibraryMedia, watchedMediaKey, groupStreamsByLanguage, inferStreamFormat, isVidzyEpisodeForMedia, normalizeStreamLanguage, pickStreamLanguage, selectPlaybackDuration, sortStreamLanguages, sortStreamsForRemotePlayback } from '@horus/core';
 
 import VideoPlayer from './components/VideoPlayer';
 import { HorusBootSequence } from './components/HorusBootSequence';
@@ -222,7 +222,13 @@ export default function App() {
   const [currentStreamIndex, setCurrentStreamIndex] = useState(0);
   const [isExtracting, setIsExtracting] = useState(false);
   const [isLangModalVisible, setIsLangModalVisible] = useState(false);
+  // Version checked in the language sheet; the preferred one when it opens.
+  const [checkedLanguage, setCheckedLanguage] = useState<string>();
+  const preferredLanguage = useUserStore(state => state.preferredLanguage);
   const [availableLanguages, setAvailableLanguages] = useState<Record<string, Stream[]>>({});
+  useEffect(() => {
+    if (isLangModalVisible) setCheckedLanguage(pickStreamLanguage(Object.keys(availableLanguages), preferredLanguage));
+  }, [isLangModalVisible, availableLanguages, preferredLanguage]);
 
   // Cast State
   const castSession = useCastSession();
@@ -1782,10 +1788,14 @@ export default function App() {
               {sortStreamLanguages(Object.keys(availableLanguages)).map((lang) => (
                 <TouchableOpacity
                   key={lang}
-                  style={styles.langButton}
-                  onPress={() => handleLanguageSelect(lang)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: lang === checkedLanguage }}
+                  style={[styles.langButton, lang === checkedLanguage && styles.langButtonChecked]}
+                  onPress={() => setCheckedLanguage(lang)}
                 >
-                  <Text style={styles.langButtonText}>{lang}</Text>
+                  <Text style={[styles.langButtonText, lang === checkedLanguage && styles.langButtonTextChecked]}>
+                    {lang === checkedLanguage ? '◉' : '○'} {lang}
+                  </Text>
                   <Text style={styles.langButtonSubtext}>
                     {lang === 'VOSTFR'
                       ? 'Audio original • sous-titres DLNA non garantis'
@@ -1795,6 +1805,15 @@ export default function App() {
                   </Text>
                 </TouchableOpacity>
               ))}
+
+              <TouchableOpacity
+                accessibilityRole="button"
+                disabled={!checkedLanguage}
+                style={styles.langPlayButton}
+                onPress={() => { if (checkedLanguage) void handleLanguageSelect(checkedLanguage); }}
+              >
+                <Text style={styles.langPlayText}>{checkedLanguage ? `LIRE EN ${checkedLanguage}` : 'LIRE'}</Text>
+              </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.langCancelButton}
@@ -2072,6 +2091,25 @@ const styles = hudStyles(() => ({
     fontFamily: FONT.mono,
     fontSize: 16,
     letterSpacing: 0.5
+  },
+  langButtonChecked: {
+    borderColor: HUD.cyan,
+    backgroundColor: HUD.cyanWash,
+  },
+  langButtonTextChecked: {
+    color: HUD.cyan,
+  },
+  langPlayButton: {
+    marginTop: 4,
+    padding: 16,
+    alignItems: 'center',
+    backgroundColor: HUD.cyan,
+  },
+  langPlayText: {
+    color: HUD.bg,
+    fontFamily: FONT.mono,
+    fontSize: 15,
+    letterSpacing: 2,
   },
   langButtonSubtext: {
     color: HUD.cyan,

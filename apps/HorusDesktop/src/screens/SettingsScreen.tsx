@@ -1,5 +1,6 @@
 import { DownloadSettings } from "../components/DownloadSettings";
 import { AccentSettings } from "../components/AccentSettings";
+import { LanguageSettings } from "../components/LanguageSettings";
 import type { FormEvent } from "react";
 import type { RuntimeInfo } from "../types/media";
 import type { useUpdates } from "../hooks/useUpdates";
@@ -47,6 +48,7 @@ export function SettingsScreen({
         </form>
       </section>
       <AccentSettings />
+      <LanguageSettings />
       <DownloadSettings
         busy={downloadsBusy}
         autoFocus={focusDownloadSettings}
