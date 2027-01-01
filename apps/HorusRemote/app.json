@@ -7,7 +7,7 @@
       "web"
     ],
     "scheme": "horusremote",
-    "version": "1.4.17",
+    "version": "1.4.18",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -29,7 +29,7 @@
         "backgroundColor": "#0b0f19"
       },
       "predictiveBackGestureEnabled": false,
-      "versionCode": 41,
+      "versionCode": 42,
       "permissions": [
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",
