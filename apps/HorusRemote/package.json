@@ -1,6 +1,6 @@
 {
   "name": "horusremote",
-  "version": "1.4.17",
+  "version": "1.4.18",
   "main": "index.ts",
   "scripts": {
     "start": "expo start",
