@@ -30,10 +30,13 @@ declare class LocalVideoProxyModule extends NativeModule<LocalVideoProxyEvents> 
     origin?: string,
     userAgent?: string,
     maxHeight?: number,
-    dlnaOptions?: {
-      controlUrl: string;
+    options?: {
+      /** Starts the DLNA renderer once the media is ready. */
+      controlUrl?: string;
       title?: string;
       imageUrl?: string;
+      /** Audio of a multi-language HLS master; its default rendition when absent. */
+      audioLanguage?: 'fr' | 'orig';
     }
   ): Promise<CachedMediaInfo>;
   cancelCache(): Promise<void>;

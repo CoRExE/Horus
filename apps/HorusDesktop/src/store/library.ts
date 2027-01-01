@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { Episode, SearchResult } from "@horus/core";
+import type { Episode, PreferredStreamLanguage, SearchResult } from "@horus/core";
 import { DEFAULT_ACCENT, createWatchStatus, watchedMediaKey } from "@horus/core";
 
 export const mediaKey = (media: SearchResult) =>
@@ -23,10 +23,13 @@ interface Library extends ReturnType<typeof createWatchStatus> {
   apiUrl: string;
   /** Main colour of the interface (#rrggbb). */
   accent: string;
+  /** Version preselected when a title offers several (VF, VOSTFR or VO). */
+  preferredLanguage: PreferredStreamLanguage;
   wishlist: SearchResult[];
   history: HistoryEntry[];
   setApiUrl: (url: string) => void;
   setAccent: (accent: string) => void;
+  setPreferredLanguage: (language: PreferredStreamLanguage) => void;
   toggleWishlist: (media: SearchResult) => void;
   remember: (entry: Omit<HistoryEntry, "updatedAt">) => void;
   clearHistory: () => void;
@@ -41,8 +44,10 @@ export const useLibrary = create<Library>()(
       wishlist: [],
       history: [],
       accent: DEFAULT_ACCENT,
+      preferredLanguage: "VF",
       setApiUrl: (apiUrl) => set({ apiUrl }),
       setAccent: (accent) => set({ accent }),
+      setPreferredLanguage: (preferredLanguage) => set({ preferredLanguage }),
       toggleWishlist: (media) =>
         set((state) => ({
           wishlist: state.wishlist.some(

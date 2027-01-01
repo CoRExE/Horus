@@ -49,7 +49,7 @@ const getStreams = vi.fn(async (_id: string) => streams);
 beforeEach(() => {
   getStreams.mockReset().mockResolvedValue(streams);
   localStorage.clear();
-  useLibrary.setState({ apiUrl: "", wishlist: [], history: [] });
+  useLibrary.setState({ apiUrl: "", wishlist: [], history: [], preferredLanguage: "VF" });
   vi.mocked(providerFor).mockReturnValue({
     getEpisodes: vi.fn(async () => episodes),
     getStreams,
@@ -223,6 +223,28 @@ function metadata() {
   fireEvent.loadedMetadata(video);
   return video;
 }
+
+test("la langue préférée est cochée d'office et donne l'audio d'origine", async () => {
+  useLibrary.setState({ preferredLanguage: "VOSTFR" });
+  remember();
+  await openHistory();
+  expect(screen.getByRole("button", { name: "VOSTFR" }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: "VF" }).getAttribute("aria-pressed")).toBe("false");
+  await play();
+  expect(invoke).toHaveBeenLastCalledWith(
+    "prepare_stream",
+    expect.objectContaining({
+      source: expect.objectContaining({ url: streams[1].url, audio: "orig" }),
+    }),
+  );
+});
+
+test("une langue préférée absente laisse cocher la plus proche", async () => {
+  useLibrary.setState({ preferredLanguage: "VO" });
+  remember();
+  await openHistory();
+  expect(screen.getByRole("button", { name: "VOSTFR" }).getAttribute("aria-pressed")).toBe("true");
+});
 
 test("l'historique sélectionne et reprend le bon épisode", async () => {
   remember();

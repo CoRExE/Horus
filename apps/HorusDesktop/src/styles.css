@@ -1498,6 +1498,53 @@ progress::-moz-progress-bar {
   width: 12px;
   height: 12px;
 }
+.language-settings fieldset {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.language-settings legend {
+  margin-bottom: 10px;
+  color: var(--label);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.language-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  color: var(--text);
+  cursor: pointer;
+}
+.language-choice strong {
+  min-width: 64px;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+.language-choice span {
+  color: var(--label);
+  font-size: 12px;
+}
+.language-choice:hover,
+.language-choice:has(:focus-visible) {
+  border-color: var(--cyan);
+}
+.language-choice:has(input:checked) {
+  border-color: var(--cyan);
+  background: var(--cyan-wash);
+  color: var(--cyan);
+}
+.language-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
 .accent-swatch input[type="color"] {
   width: 20px;
   height: 20px;

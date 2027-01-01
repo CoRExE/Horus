@@ -1,5 +1,13 @@
 import { useRef, useState } from "react";
-import { catalogTmdbId, fetchCatalogDetails, type CatalogState, type Episode, type SearchResult } from "@horus/core";
+import {
+  catalogTmdbId,
+  fetchCatalogDetails,
+  groupStreamsByLanguage,
+  pickStreamLanguage,
+  type CatalogState,
+  type Episode,
+  type SearchResult,
+} from "@horus/core";
 import { providerFor } from "../services/providers";
 import { useLibrary } from "../store/library";
 import { errorMessage } from "../services/native";
@@ -62,6 +70,13 @@ export function useMediaDetails() {
       const streams = await providerFor(current.media).getStreams(episode.id, episode, current.media);
       if (generation !== detailsGeneration.current) return;
       setDetails({ ...current, episode, streams });
+      // Preselect the preferred version; the dialog still lets the user switch.
+      setLanguage(
+        pickStreamLanguage(
+          Object.keys(groupStreamsByLanguage(streams)),
+          useLibrary.getState().preferredLanguage,
+        ) ?? "VF",
+      );
       if (!streams.length) {
         if (isCatalogue(current.media)) setPlaybackUnavailable(true);
         else setDetailError("Aucun serveur disponible pour cet épisode.");

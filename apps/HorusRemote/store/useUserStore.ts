@@ -3,7 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { createCatalogSettings } from '../services/catalogSettings';
 import { createHistory } from '../services/history';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DEFAULT_ACCENT, createWatchStatus, createWishlist, Episode, ProviderId, SearchResult } from '@horus/core';
+import { DEFAULT_ACCENT, createWatchStatus, createWishlist, Episode, PreferredStreamLanguage, ProviderId, SearchResult } from '@horus/core';
 
 export interface MediaItem {
   id: string | number;
@@ -46,6 +46,9 @@ interface UserStore extends ReturnType<typeof createCatalogSettings>, ReturnType
   /** Main colour of the interface (#rrggbb). */
   accent: string;
   setAccent: (accent: string) => void;
+  /** Version preselected when a title offers several (VF, VOSTFR or VO). */
+  preferredLanguage: PreferredStreamLanguage;
+  setPreferredLanguage: (language: PreferredStreamLanguage) => void;
   pendingOfflineDownload: PendingOfflineDownload | null;
   addOfflineMedia: (item: OfflineMediaItem) => void;
   removeOfflineMedia: (id: string) => void;
@@ -62,6 +65,8 @@ export const useUserStore = create<UserStore>()(
       offlineMedia: [],
       accent: DEFAULT_ACCENT,
       setAccent: (accent) => set({ accent }),
+      preferredLanguage: 'VF',
+      setPreferredLanguage: (preferredLanguage) => set({ preferredLanguage }),
       pendingOfflineDownload: null,
 
       addOfflineMedia: (item) => {

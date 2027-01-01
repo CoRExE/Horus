@@ -3,7 +3,7 @@ import { HUD, FONT, hudStyles } from './hud/theme';
 import { View, TouchableOpacity, Text, StyleSheet, StatusBar, Platform, ScrollView, AppState } from 'react-native';
 import { useVideoPlayer, VideoView, type VideoSource } from 'expo-video';
 import { hideAndroidNavigation } from '../services/immersiveNavigation';
-import { Stream } from '@horus/core';
+import { chooseAudioTrack, Stream, wantedAudioLanguage } from '@horus/core';
 import LocalVideoProxy from '../modules/local-video-proxy/src/LocalVideoProxyModule';
 import { trackPlaybackHistory } from '../services/playbackHistory';
 
@@ -58,6 +58,23 @@ export default function VideoPlayer({
     const appState = AppState.addEventListener('change', state => { if (state !== 'active') tracker.flush(); });
     return () => { appState.remove(); tracker.dispose(); };
   }, [player]);
+
+  // Multi-language HLS often marks English as default: follow the chosen version.
+  useEffect(() => {
+    const wanted = stream.format === 'hls' ? wantedAudioLanguage(stream.language) : null;
+    if (!wanted) return;
+    let applied = false;
+    const apply = (tracks: typeof player.availableAudioTracks) => {
+      if (applied || tracks.length < 2) return;
+      const index = chooseAudioTrack(tracks.map(track => track.language), wanted);
+      applied = true;
+      if (index >= 0 && player.audioTrack?.language !== tracks[index].language) player.audioTrack = tracks[index];
+    };
+    apply(player.availableAudioTracks);
+    const subscription = player.addListener('availableAudioTracksChange', ({ availableAudioTracks }) =>
+      apply(availableAudioTracks));
+    return () => subscription.remove();
+  }, [player, stream.format, stream.language]);
 
   useEffect(() => {
     const statusSubscription = player.addListener('statusChange', (newStatus) => {
